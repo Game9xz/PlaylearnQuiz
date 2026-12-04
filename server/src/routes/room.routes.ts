@@ -1,0 +1,43 @@
+import { Router } from "express";
+import { authenticateToken } from "../middlewares/auth.middleware";
+import {
+  createRoomController,
+  getRoomDetailsController,
+  joinRoomController,
+  getRoomPlayersController,
+  updateRoomStatusController,
+} from "../controllers/room.controller";
+import {
+  leaveRoomController,
+  getRoomQuestionsController,
+  startGameSessionController,
+  getPlayerGameSessionController,
+} from "../controllers/room.controller";
+
+const router = Router();
+
+// Create Room
+router.post("/", authenticateToken, createRoomController);
+// Join Room
+router.post("/join", joinRoomController);
+router.post("/:roomCode/start", authenticateToken, startGameSessionController);
+// Get Room Details
+router.get("/:roomCode", authenticateToken, getRoomDetailsController);
+// Get Room Players
+router.get("/:roomCode/players", authenticateToken, getRoomPlayersController);
+// Update Room Status
+router.get("/:roomCode/session", getPlayerGameSessionController);
+
+router.patch(
+  "/:roomCode/status",
+  authenticateToken,
+  updateRoomStatusController,
+);
+router.get(
+  "/:roomCode/questions",
+  authenticateToken,
+  getRoomQuestionsController,
+);
+router.patch("/:roomCode/leave", leaveRoomController);
+
+export default router;
