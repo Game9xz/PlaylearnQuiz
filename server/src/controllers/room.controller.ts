@@ -167,6 +167,7 @@ export async function joinRoomController(req: AuthRequest, res: Response) {
     return res.status(201).json({
       message: "Joined room successfully",
       player: result.player,
+      session_token: result.session_token,
     });
   } catch (error) {
     console.error("Join Room Error:", error);
