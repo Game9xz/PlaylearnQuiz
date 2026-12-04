@@ -1,0 +1,589 @@
+import { randomBytes } from "crypto";
+import { pool } from "../config/database";
+
+export type GameMode =
+  | "classic"
+  | "racing"
+  | "gold_quest"
+  | "coop_boss"
+  | "tower_defense";
+
+export interface CreateRoomInput {
+  hostId: string;
+  setId: string;
+  gameMode: GameMode;
+}
+
+type StartGameSessionResult =
+  | { status: "ROOM_NOT_FOUND" }
+  | { status: "ROOM_NOT_WAITING" }
+  | { status: "NO_QUESTIONS" }
+  | { status: "NO_PLAYERS" }
+  | { status: "INVALID_QUESTION_DATA" }
+  | {
+      status: "SUCCESS";
+      session: {
+        session_id: number;
+        room_id: number;
+        session_number: number;
+        status: string;
+      };
+      total_players: number;
+      total_questions: number;
+    };
+
+export async function createRoom(data: CreateRoomInput) {
+  // 1. ตรวจสอบว่า Teacher มีสิทธิ์ใช้ Question Set นี้
+  const questionSet = await pool.query(
+    `SELECT set_id
+     FROM question_sets
+     WHERE set_id = $1
+       AND (user_id = $2 OR is_public = TRUE)`,
+    [data.setId, data.hostId],
+  );
+
+  if (questionSet.rows.length === 0) {
+    return { status: "SET_NOT_FOUND" };
+  }
+
+  // 2. สร้าง Room Code และบันทึกห้อง
+  // หากรหัสซ้ำ ให้สุ่มใหม่ได้สูงสุด 5 ครั้ง
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const roomCode = randomBytes(4).toString("hex").toUpperCase();
+
+    try {
+      const result = await pool.query(
+        `INSERT INTO rooms (
+          host_id,
+          set_id,
+          room_code,
+          game_mode,
+          status
+        )
+        VALUES ($1, $2, $3, $4, 'waiting')
+        RETURNING
+          room_id,
+          host_id,
+          set_id,
+          room_code,
+          game_mode,
+          status,
+          created_at`,
+        [data.hostId, data.setId, roomCode, data.gameMode],
+      );
+
+      return {
+        status: "CREATED",
+        room: result.rows[0],
+      };
+    } catch (error: any) {
+      // PostgreSQL error code 23505 = Unique Violation
+      if (error.code === "23505" && attempt < 4) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw new Error("Unable to generate unique room code");
+}
+
+export async function getRoomDetails(roomCode: string, hostId: string) {
+  const result = await pool.query(
+    `SELECT
+        room_id,
+        host_id,
+        set_id,
+        room_code,
+        game_mode,
+        status,
+        created_at
+     FROM rooms
+     WHERE room_code = $1
+       AND host_id = $2`,
+    [roomCode, hostId],
+  );
+
+  if (result.rows.length === 0) {
+    return null;
+  }
+
+  return result.rows[0];
+}
+
+export interface JoinRoomInput {
+  roomCode: string;
+  playerName: string;
+}
+
+export async function joinRoom(data: JoinRoomInput) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. ตรวจสอบว่าห้องมีอยู่และยังเปิดรับผู้เล่น
+    const roomResult = await client.query(
+      `SELECT room_id, status
+       FROM rooms
+       WHERE room_code = $1
+       FOR UPDATE`,
+      [data.roomCode],
+    );
+
+    if (roomResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_FOUND" };
+    }
+
+    const room = roomResult.rows[0];
+
+    if (room.status !== "waiting") {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_JOINABLE" };
+    }
+
+    // 2. เพิ่มผู้เล่นเข้าห้อง
+    const playerResult = await client.query(
+      `INSERT INTO room_players (
+        room_id,
+        player_name,
+        connection_status
+      )
+      VALUES ($1, $2, 'connected')
+      RETURNING
+        room_player_id,
+        room_id,
+        player_name,
+        connection_status,
+        joined_at`,
+      [room.room_id, data.playerName],
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      status: "JOINED",
+      player: playerResult.rows[0],
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getRoomPlayers(roomCode: string, hostId: string) {
+  // 1. ตรวจสอบว่า Teacher เป็นเจ้าของห้อง
+  const roomResult = await pool.query(
+    `SELECT room_id
+     FROM rooms
+     WHERE room_code = $1
+       AND host_id = $2`,
+    [roomCode, hostId],
+  );
+
+  if (roomResult.rows.length === 0) {
+    return null;
+  }
+
+  const roomId = roomResult.rows[0].room_id;
+
+  // 2. ดึงรายชื่อผู้เล่น
+  const playersResult = await pool.query(
+    `SELECT
+        room_player_id,
+        room_id,
+        player_name,
+        connection_status,
+        joined_at
+     FROM room_players
+     WHERE room_id = $1
+     ORDER BY joined_at ASC`,
+    [roomId],
+  );
+
+  return playersResult.rows;
+}
+
+export type RoomStatus = "waiting" | "in_progress" | "finished";
+
+export async function updateRoomStatus(
+  roomCode: string,
+  hostId: string,
+  newStatus: RoomStatus,
+) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. ตรวจสอบเจ้าของห้องและ Lock ห้อง
+    const roomResult = await client.query(
+      `SELECT room_id, status
+       FROM rooms
+       WHERE room_code = $1
+         AND host_id = $2
+       FOR UPDATE`,
+      [roomCode, hostId],
+    );
+
+    if (roomResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_FOUND" };
+    }
+
+    const currentStatus = roomResult.rows[0].status;
+
+    // 2. ตรวจสอบการเปลี่ยนสถานะ
+    const allowedTransitions: Record<string, string[]> = {
+      waiting: ["in_progress"],
+      in_progress: ["finished"],
+      finished: [],
+    };
+
+    if (!allowedTransitions[currentStatus]?.includes(newStatus)) {
+      await client.query("ROLLBACK");
+      return { status: "INVALID_TRANSITION" };
+    }
+
+    // 3. Update สถานะ
+    const result = await client.query(
+      `UPDATE rooms
+       SET status = $1
+       WHERE room_id = $2
+       RETURNING
+         room_id,
+         room_code,
+         game_mode,
+         status`,
+      [newStatus, roomResult.rows[0].room_id],
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      status: "SUCCESS",
+      room: result.rows[0],
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function leaveRoom(roomCode: string, roomPlayerId: string) {
+  const result = await pool.query(
+    `UPDATE room_players
+     SET connection_status = 'disconnected'
+     WHERE room_player_id = $1
+       AND room_id = (
+         SELECT room_id
+         FROM rooms
+         WHERE room_code = $2
+       )
+     RETURNING room_player_id, room_id, player_name, connection_status`,
+    [roomPlayerId, roomCode],
+  );
+
+  if (result.rows.length === 0) {
+    return { status: "PLAYER_NOT_FOUND" };
+  }
+
+  return {
+    status: "SUCCESS",
+    player: result.rows[0],
+  };
+}
+
+type GetRoomQuestionsResult =
+  | {
+      status: "ROOM_NOT_FOUND";
+    }
+  | {
+      status: "SUCCESS";
+      room: {
+        room_id: number;
+        set_id: number;
+        status: string;
+      };
+      questions: any[];
+    };
+
+export async function getRoomQuestions(
+  roomCode: string,
+  hostId: string,
+): Promise<GetRoomQuestionsResult> {
+  // ตรวจสอบว่าห้องนี้เป็นของครูคนที่กำลังเรียก API
+  const roomResult = await pool.query(
+    `SELECT room_id, set_id, status
+     FROM rooms
+     WHERE room_code = $1
+       AND host_id = $2`,
+    [roomCode, hostId],
+  );
+
+  if (roomResult.rows.length === 0) {
+    return { status: "ROOM_NOT_FOUND" };
+  }
+
+  const room = roomResult.rows[0];
+
+  const questionResult = await pool.query(
+    `SELECT
+       q.question_id,
+       q.question_text,
+       q.time_limit,
+       q.points,
+       COALESCE(
+         json_agg(
+           json_build_object(
+             'option_id', qo.option_id,
+             'option_key', qo.option_key,
+             'option_text', qo.option_text
+           )
+           ORDER BY qo.option_key
+         ) FILTER (WHERE qo.option_id IS NOT NULL),
+         '[]'::json
+       ) AS options
+     FROM questions q
+     LEFT JOIN question_options qo
+       ON qo.question_id = q.question_id
+     WHERE q.set_id = $1
+     GROUP BY
+       q.question_id,
+       q.question_text,
+       q.time_limit,
+       q.points
+     ORDER BY q.question_id ASC`,
+    [room.set_id],
+  );
+
+  return {
+    status: "SUCCESS",
+    room,
+    questions: questionResult.rows,
+  };
+}
+
+export async function startGameSession(
+  roomCode: string,
+  hostId: string,
+): Promise<StartGameSessionResult> {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // 1. ตรวจสอบห้องและล็อกแถว ป้องกันการเริ่มเกมซ้ำพร้อมกัน
+    const roomResult = await client.query(
+      `SELECT room_id, set_id, status
+       FROM rooms
+       WHERE room_code = $1 AND host_id = $2
+       FOR UPDATE`,
+      [roomCode, hostId],
+    );
+
+    if (roomResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_FOUND" };
+    }
+
+    const room = roomResult.rows[0];
+
+    if (room.status !== "waiting") {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_WAITING" };
+    }
+
+    // 2. ดึงคำถามและตัวเลือกจาก Question Set
+    const questionsResult = await client.query(
+      `SELECT
+         q.question_id,
+         q.question_text,
+         q.time_limit,
+         q.points,
+         COALESCE(
+           jsonb_agg(
+             jsonb_build_object(
+               'option_key', qo.option_key,
+               'option_text', qo.option_text
+             )
+             ORDER BY qo.option_key
+           ) FILTER (WHERE qo.option_id IS NOT NULL),
+           '[]'::jsonb
+         ) AS options_snapshot,
+         MAX(qo.option_key) FILTER (
+           WHERE qo.is_correct = TRUE
+         ) AS correct_option_key
+       FROM questions q
+       LEFT JOIN question_options qo
+         ON qo.question_id = q.question_id
+       WHERE q.set_id = $1
+       GROUP BY
+         q.question_id,
+         q.question_text,
+         q.time_limit,
+         q.points
+       ORDER BY q.question_id ASC`,
+      [room.set_id],
+    );
+
+    if (questionsResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "NO_QUESTIONS" };
+    }
+
+    // ต้องมีเฉลยที่ถูกต้องทุกข้อ
+    const invalidQuestion = questionsResult.rows.some(
+      (question) => !question.correct_option_key,
+    );
+
+    if (invalidQuestion) {
+      await client.query("ROLLBACK");
+      return { status: "INVALID_QUESTION_DATA" };
+    }
+
+    // 3. ดึงผู้เล่นที่ยังเชื่อมต่ออยู่
+    const playersResult = await client.query(
+      `SELECT room_player_id
+       FROM room_players
+       WHERE room_id = $1
+         AND connection_status = 'connected'
+       ORDER BY room_player_id ASC`,
+      [room.room_id],
+    );
+
+    if (playersResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "NO_PLAYERS" };
+    }
+
+    // 4. คำนวณ session_number
+    const numberResult = await client.query(
+      `SELECT COALESCE(MAX(session_number), 0) + 1 AS next_number
+       FROM game_sessions
+       WHERE room_id = $1`,
+      [room.room_id],
+    );
+
+    const sessionNumber = numberResult.rows[0].next_number;
+
+    // 5. สร้าง Game Session
+    const sessionResult = await client.query(
+      `INSERT INTO game_sessions
+       (room_id, session_number, status, started_at)
+       VALUES ($1, $2, 'in_progress', NOW())
+       RETURNING session_id, room_id, session_number, status`,
+      [room.room_id, sessionNumber],
+    );
+
+    const session = sessionResult.rows[0];
+
+    // 6. เพิ่มผู้เล่นลง Session
+    for (const player of playersResult.rows) {
+      await client.query(
+        `INSERT INTO session_players
+         (session_id, room_player_id, total_score, joined_at)
+         VALUES ($1, $2, 0, NOW())`,
+        [session.session_id, player.room_player_id],
+      );
+    }
+
+    // 7. Snapshot คำถามและเฉลยลง Session
+    for (let i = 0; i < questionsResult.rows.length; i++) {
+      const question = questionsResult.rows[i];
+
+      await client.query(
+        `INSERT INTO session_questions
+         (
+           session_id,
+           question_order,
+           question_text,
+           options_snapshot,
+           correct_option_key,
+           time_limit,
+           points
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          session.session_id,
+          i + 1,
+          question.question_text,
+          JSON.stringify(question.options_snapshot),
+          question.correct_option_key,
+          question.time_limit,
+          question.points,
+        ],
+      );
+    }
+
+    // 8. เปลี่ยนสถานะห้อง
+    await client.query(
+      `UPDATE rooms
+       SET status = 'in_progress'
+       WHERE room_id = $1`,
+      [room.room_id],
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      status: "SUCCESS",
+      session,
+      total_players: playersResult.rows.length,
+      total_questions: questionsResult.rows.length,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getPlayerGameSession(
+  roomCode: string,
+  roomPlayerId: string,
+) {
+  const result = await pool.query(
+    `SELECT
+       gs.session_id,
+       gs.room_id,
+       gs.session_number,
+       gs.status AS session_status,
+       gs.started_at,
+       gs.ended_at,
+       sp.session_player_id,
+       sp.total_score,
+       sp.final_rank,
+       rp.player_name,
+       (
+         SELECT COUNT(*)
+         FROM session_questions sq
+         WHERE sq.session_id = gs.session_id
+       ) AS total_questions
+     FROM rooms r
+     JOIN game_sessions gs
+       ON gs.room_id = r.room_id
+     JOIN session_players sp
+       ON sp.session_id = gs.session_id
+     JOIN room_players rp
+       ON rp.room_player_id = sp.room_player_id
+     WHERE r.room_code = $1
+       AND rp.room_player_id = $2
+     ORDER BY gs.session_number DESC
+     LIMIT 1`,
+    [roomCode, roomPlayerId],
+  );
+
+  if (result.rows.length === 0) {
+    return null;
+  }
+
+  return result.rows[0];
+}
