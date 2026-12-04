@@ -1,4 +1,4 @@
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { pool } from "../config/database";
 
 export type GameMode =
@@ -144,21 +144,30 @@ export async function joinRoom(data: JoinRoomInput) {
       return { status: "ROOM_NOT_JOINABLE" };
     }
 
+    // สร้าง Token แบบสุ่มสำหรับผู้เล่น
+    const sessionToken = randomBytes(32).toString("hex");
+
+    // แปลง Token เป็น Hash ก่อนบันทึกลง Database
+    const sessionTokenHash = createHash("sha256")
+      .update(sessionToken)
+      .digest("hex");
+
     // 2. เพิ่มผู้เล่นเข้าห้อง
     const playerResult = await client.query(
       `INSERT INTO room_players (
         room_id,
         player_name,
-        connection_status
+        connection_status, 
+        session_token_hash
       )
-      VALUES ($1, $2, 'connected')
+      VALUES ($1, $2, 'connected', $3)
       RETURNING
         room_player_id,
         room_id,
         player_name,
         connection_status,
         joined_at`,
-      [room.room_id, data.playerName],
+      [room.room_id, data.playerName, sessionTokenHash],
     );
 
     await client.query("COMMIT");
@@ -166,6 +175,7 @@ export async function joinRoom(data: JoinRoomInput) {
     return {
       status: "JOINED",
       player: playerResult.rows[0],
+      session_token: sessionToken,
     };
   } catch (error) {
     await client.query("ROLLBACK");
