@@ -1,0 +1,128 @@
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { STUDENT_ITEMS, TEACHER_ITEMS } from './Sidebar'
+
+interface SearchItem {
+  path: string
+  label: string
+  icon: string
+}
+
+const STUDENT_SEARCH_ITEMS: SearchItem[] = [
+  { path: '/join', label: 'Join', icon: '▶' },
+  { path: '/history', label: 'History', icon: '↺' },
+  { path: '/assignments', label: 'Homework', icon: '📄' },
+  { path: '/settings', label: 'Settings', icon: '⚙' },
+]
+
+const TEACHER_SEARCH_ITEMS: SearchItem[] = [
+  { path: '/banks/new', label: 'Set Creator', icon: '✏️' },
+  { path: '/blooks', label: 'Blooks', icon: '🎒' },
+  { path: '/settings', label: 'Settings', icon: '⚙' },
+]
+
+const SEARCH_TERMS: Record<string, string> = {
+  Discover: 'discover explore ค้นหา ค้นพบ',
+  'Set Creator': 'create set สร้างชุดคำถาม',
+  'My Sets': 'my set ชุดคำถามของฉัน',
+  'My Blooks': 'blooks collection',
+  Blooks: 'collection',
+  Favorites: 'favorite saved รายการโปรด',
+  History: 'ประวัติ',
+  Homework: 'assignment การบ้าน',
+  Settings: 'setting ตั้งค่า',
+  Profile: 'โปรไฟล์ บัญชี',
+  Shop: 'ร้านค้า',
+  Play: 'host game เกม',
+  Join: 'เข้าร่วม ห้อง เกม',
+}
+
+interface TopbarProps {
+  title: string
+}
+
+export default function Topbar({ title }: TopbarProps) {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const [searchFocused, setSearchFocused] = useState(false)
+  const isStudent = user?.role === 'student'
+  const searchItems = useMemo(() => {
+    const items = [
+      ...(isStudent ? STUDENT_ITEMS : TEACHER_ITEMS),
+      ...(isStudent ? STUDENT_SEARCH_ITEMS : TEACHER_SEARCH_ITEMS),
+    ]
+    return items.filter((item, index) => items.findIndex((other) => other.path === item.path) === index)
+  }, [isStudent])
+  const results = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase()
+    if (!normalizedQuery) return []
+    return searchItems
+      .filter((item) => `${item.label} ${SEARCH_TERMS[item.label] ?? ''}`.toLocaleLowerCase().includes(normalizedQuery))
+      .slice(0, 6)
+  }, [query, searchItems])
+
+  const openResult = (item: SearchItem) => {
+    setQuery('')
+    setSearchFocused(false)
+    navigate(item.path)
+  }
+
+  return (
+    <header className="teacher-topbar">
+      <h1 className="page-title">{title}</h1>
+      <div className="row" style={{ gap: 12 }}>
+        <div
+          className="topbar-search-container"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchFocused(false)
+          }}
+        >
+          <div className="search-bar">
+            <span aria-hidden="true">🔍</span>
+            <input
+              aria-label="Search navigation"
+              aria-autocomplete="list"
+              aria-controls="topbar-search-results"
+              aria-expanded={searchFocused && query.trim().length > 0}
+              placeholder="Search..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onFocus={() => setSearchFocused(true)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && results[0]) openResult(results[0])
+                if (event.key === 'Escape') {
+                  setQuery('')
+                  setSearchFocused(false)
+                }
+              }}
+            />
+          </div>
+          {searchFocused && query.trim().length > 0 && (
+            <div className="topbar-search-results" id="topbar-search-results" role="listbox">
+              {results.length > 0 ? results.map((item) => (
+                <button
+                  type="button"
+                  className="topbar-search-result"
+                  key={item.path}
+                  role="option"
+                  aria-selected="false"
+                  onClick={() => openResult(item)}
+                >
+                  <span aria-hidden="true">{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              )) : (
+                <div className="topbar-search-empty">No matching pages</div>
+              )}
+            </div>
+          )}
+        </div>
+        <span className="pill" style={{ background: 'linear-gradient(180deg,#fff8d9,#ffe992)' }}>
+          🪙 {user?.coins}
+        </span>
+      </div>
+    </header>
+  )
+}

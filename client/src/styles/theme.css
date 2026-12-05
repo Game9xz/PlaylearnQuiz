@@ -1,0 +1,37 @@
+/* ===== พาเลตต์สีชุดเดียวกับโปรโตไทป์ (Blooket-style) ===== */
+:root {
+  --bg: #78aefc;
+  --bg-deep: #5b91ef;
+  --bg-teacher: #8e63ff;
+  --bg-teacher-deep: #5c3dff;
+  --bg-student: #ff9f7a;
+  --bg-student-deep: #ff6f47;
+
+  --card: #ffffff;
+  --card-soft: #f7fbff;
+  --text: #1e2459;
+  --muted: #66709a;
+
+  --yellow: #ffd84d;
+  --yellow-deep: #f5b800;
+  --blue: #4d88ff;
+  --blue-deep: #2868e3;
+  --purple: #8e63ff;
+  --pink: #ff6fa8;
+  --green: #3ed67d;
+  --green-deep: #2bb866;
+  --orange: #ff8e5e;
+  --red: #ff6565;
+
+  --line: #2f4a8c;
+  --teacher: #8e63ff;
+  --student: #ff7a45;
+  --cyan: #00d2d3;
+  --cyan-deep: #01a3a4;
+
+  --radius: 22px;
+  --radius-sm: 16px;
+  --shadow: 0 10px 0 rgba(33, 58, 120, 0.2);
+  --card-shadow: 0 12px 0 rgba(47, 74, 140, 0.12);
+  --shadow-sm: 0 4px 0 rgba(47, 74, 140, 0.12);
+}
