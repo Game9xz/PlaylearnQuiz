@@ -6,6 +6,9 @@ import { Server } from "socket.io";
 import app from "./app";
 import { pool } from "./config/database";
 import { createHash } from "crypto";
+import { submitAnswer } from "./services/answer.service";
+import { startSessionQuestion } from "./services/session-question.service";
+import jwt, { JwtPayload } from "jsonwebtoken";
 
 const PORT = process.env.PORT || 5000;
 
@@ -20,6 +23,44 @@ const io = new Server(httpServer, {
   },
 });
 
+io.use((socket, next) => {
+  try {
+    const token = socket.handshake.auth?.token;
+
+    // ไม่มี JWT ก็อนุญาตให้เชื่อมต่อได้
+    // สำหรับ Player จะตรวจ sessionToken ตอน join-room
+    if (!token) {
+      return next();
+    }
+
+    const secret = process.env.JWT_SECRET;
+
+    if (!secret) {
+      return next(new Error("Server configuration error"));
+    }
+
+    if (typeof token !== "string") {
+      return next(new Error("Invalid token"));
+    }
+
+    const decoded = jwt.verify(token, secret) as JwtPayload;
+
+    if (
+      typeof decoded !== "object" ||
+      decoded === null ||
+      (typeof decoded.userId !== "string" && typeof decoded.userId !== "number")
+    ) {
+      return next(new Error("Invalid token payload"));
+    }
+
+    // เก็บ User ID ของครู
+    socket.data.userId = String(decoded.userId);
+
+    next();
+  } catch {
+    next(new Error("Invalid or expired token"));
+  }
+});
 // เมื่อมี Client เชื่อมต่อ
 io.on("connection", (socket) => {
   console.log("Client connected:", socket.id);
@@ -158,6 +199,277 @@ io.on("connection", (socket) => {
       console.error("Socket join-room error:", error);
 
       socket.emit("join-room-error", {
+        message: "Internal server error",
+      });
+    }
+  });
+
+  socket.on("host-join-room", async (data) => {
+    try {
+      const { roomCode } = data ?? {};
+      const userId = socket.data.userId;
+
+      if (!userId) {
+        socket.emit("host-join-room-error", {
+          message: "Teacher authentication required",
+        });
+        return;
+      }
+
+      if (typeof roomCode !== "string" || !roomCode.trim()) {
+        socket.emit("host-join-room-error", {
+          message: "Invalid room code",
+        });
+        return;
+      }
+
+      const result = await pool.query(
+        `SELECT room_id, room_code, host_id, status
+       FROM rooms
+       WHERE room_code = $1
+         AND host_id = $2`,
+        [roomCode.trim(), userId],
+      );
+
+      if (result.rows.length === 0) {
+        socket.emit("host-join-room-error", {
+          message: "Room not found or access denied",
+        });
+        return;
+      }
+
+      const room = result.rows[0];
+
+      socket.join(`room:${room.room_code}`);
+
+      socket.data.roomId = room.room_id;
+      socket.data.roomCode = room.room_code;
+
+      socket.emit("host-room-joined", {
+        roomId: room.room_id,
+        roomCode: room.room_code,
+        status: room.status,
+      });
+
+      console.log(`Teacher ${userId} joined room ${room.room_code}`);
+    } catch (error) {
+      console.error("Host join room error:", error);
+
+      socket.emit("host-join-room-error", {
+        message: "Internal server error",
+      });
+    }
+  });
+
+  socket.on("start-question", async (data) => {
+    try {
+      const { sessionQuestionId } = data ?? {};
+
+      if (!Number.isSafeInteger(sessionQuestionId) || sessionQuestionId <= 0) {
+        socket.emit("start-question-error", {
+          message: "Invalid session question ID",
+        });
+        return;
+      }
+
+      // ตรวจสอบว่า Socket นี้เข้าห้องแล้ว
+      if (!socket.data.roomId || !socket.data.roomCode) {
+        socket.emit("start-question-error", {
+          message: "You are not in a room",
+        });
+        return;
+      }
+
+      // ตรวจสอบว่า Teacher มี JWT Authentication
+      if (!socket.data.userId) {
+        socket.emit("start-question-error", {
+          message: "Teacher authentication required",
+        });
+        return;
+      }
+
+      // ตรวจสอบว่าเป็นเจ้าของห้อง และคำถามอยู่ในห้องนี้จริง
+      const permissionResult = await pool.query(
+        `SELECT 1
+   FROM rooms r
+   JOIN game_sessions gs
+     ON gs.room_id = r.room_id
+   JOIN session_questions sq
+     ON sq.session_id = gs.session_id
+   WHERE r.room_id = $1
+     AND r.room_code = $2
+     AND r.host_id = $3
+     AND gs.status = 'in_progress'
+     AND sq.session_question_id = $4
+   LIMIT 1`,
+        [
+          socket.data.roomId,
+          socket.data.roomCode,
+          socket.data.userId,
+          sessionQuestionId,
+        ],
+      );
+
+      if (permissionResult.rows.length === 0) {
+        socket.emit("start-question-error", {
+          message: "Not authorized to start this question",
+        });
+        return;
+      }
+
+      // ตรวจสอบว่าเป็นครูเจ้าของห้องหรือไม่
+      const hostResult = await pool.query(
+        `SELECT host_id
+   FROM rooms
+   WHERE room_id = $1`,
+        [socket.data.roomId],
+      );
+
+      if (hostResult.rows.length === 0) {
+        socket.emit("start-question-error", {
+          message: "Room not found",
+        });
+        return;
+      }
+
+      if (String(hostResult.rows[0].host_id) !== String(socket.data.userId)) {
+        socket.emit("start-question-error", {
+          message: "Only the room host can start questions",
+        });
+        return;
+      }
+
+      const result = await startSessionQuestion(sessionQuestionId);
+
+      if (result.status !== "SUCCESS") {
+        socket.emit("start-question-error", {
+          message: result.status,
+        });
+        return;
+      }
+
+      // แจ้งทุกคนในห้องว่าคำถามเริ่มแล้ว
+      io.to(`room:${socket.data.roomCode}`).emit(
+        "question-started",
+        result.question,
+      );
+
+      console.log(
+        `Question ${sessionQuestionId} started in room ${socket.data.roomCode}`,
+      );
+    } catch (error) {
+      console.error("Start question error:", error);
+
+      socket.emit("start-question-error", {
+        message: "Internal server error",
+      });
+    }
+  });
+
+  // ผู้เล่นส่งคำตอบ
+  socket.on("submit-answer", async (data) => {
+    try {
+      const roomPlayerId = socket.data.roomPlayerId;
+      const roomId = socket.data.roomId;
+
+      // 1. ตรวจสอบว่า Socket ผ่านการ Join ห้องแล้ว
+      if (!roomPlayerId || !roomId) {
+        socket.emit("answer-error", {
+          message: "You must join a room first",
+        });
+        return;
+      }
+
+      // 2. ตรวจสอบข้อมูลที่ได้รับ
+      const sessionQuestionId = Number(data?.sessionQuestionId);
+      const selectedOptionKey = data?.selectedOptionKey;
+
+      if (
+        !Number.isSafeInteger(sessionQuestionId) ||
+        sessionQuestionId <= 0 ||
+        typeof selectedOptionKey !== "string" ||
+        !/^[A-D]$/.test(selectedOptionKey)
+      ) {
+        socket.emit("answer-error", {
+          message: "Invalid answer information",
+        });
+        return;
+      }
+
+      // 3. ค้นหา Session Player จากผู้เล่นที่ Join Socket อยู่จริง
+      const playerResult = await pool.query(
+        `SELECT
+           sp.session_player_id,
+           sp.session_id,
+           rp.player_name
+         FROM session_players sp
+         JOIN room_players rp
+           ON rp.room_player_id = sp.room_player_id
+         JOIN game_sessions gs
+           ON gs.session_id = sp.session_id
+         WHERE rp.room_player_id = $1
+           AND gs.room_id = $2
+           AND gs.status = 'in_progress'
+         ORDER BY gs.session_number DESC
+         LIMIT 1`,
+        [roomPlayerId, roomId],
+      );
+
+      if (playerResult.rows.length === 0) {
+        socket.emit("answer-error", {
+          message: "Player is not in an active game session",
+        });
+        return;
+      }
+
+      const player = playerResult.rows[0];
+
+      // 4. เรียกใช้ Answer Service
+      const result = await submitAnswer({
+        sessionQuestionId,
+        sessionPlayerId: Number(player.session_player_id),
+        selectedOptionKey,
+      });
+
+      // 5. ตรวจสอบผลลัพธ์
+      if (result.status !== "ANSWER_SUBMITTED") {
+        socket.emit("answer-error", {
+          message: result.status,
+        });
+        return;
+      }
+
+      // 6. ดึงคะแนนล่าสุด
+      const scoreResult = await pool.query(
+        `SELECT total_score
+         FROM session_players
+         WHERE session_player_id = $1`,
+        [player.session_player_id],
+      );
+
+      const totalScore = scoreResult.rows[0].total_score;
+
+      // 7. ส่งผลคำตอบกลับไปยังผู้เล่นที่ตอบ
+      socket.emit("answer-result", {
+        isCorrect: result.isCorrect,
+        scoreEarned: result.scoreEarned,
+        totalScore,
+      });
+
+      // 8. Broadcast คะแนนล่าสุดให้ผู้เล่นในห้อง
+      io.to(`room:${socket.data.roomCode}`).emit("score-updated", {
+        sessionPlayerId: player.session_player_id,
+        playerName: player.player_name,
+        totalScore,
+      });
+
+      console.log(
+        `${player.player_name} submitted an answer: ${selectedOptionKey}`,
+      );
+    } catch (error) {
+      console.error("Submit Answer Error:", error);
+
+      socket.emit("answer-error", {
         message: "Internal server error",
       });
     }
