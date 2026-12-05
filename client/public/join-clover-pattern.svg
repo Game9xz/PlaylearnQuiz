@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#e9a43c"/>
+  <defs>
+    <g id="clover" fill="#f7c66f" stroke="#dc983e" stroke-width="1.5">
+      <path d="M0 2C-14-7-15-20-7-24 1-28 5-19 4-13 9-22 20-20 21-12 22-4 12 2 3 5Z"/>
+      <path d="M1 3C-9-9-5-21 4-22 13-23 15-12 12-6 19-13 29-8 27 1 25 9 14 11 5 7Z" transform="rotate(120 2 3)"/>
+      <path d="M1 3C-9-9-5-21 4-22 13-23 15-12 12-6 19-13 29-8 27 1 25 9 14 11 5 7Z" transform="rotate(240 2 3)"/>
+      <path d="M2 5Q7 17 2 27" fill="none" stroke="#d88f35" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g opacity=".76">
+    <use href="#clover" transform="translate(40 43) rotate(-17) scale(1.05)"/>
+    <use href="#clover" transform="translate(150 28) rotate(23) scale(.6)"/>
+    <use href="#clover" transform="translate(119 107) rotate(-8) scale(.82)"/>
+    <use href="#clover" transform="translate(28 153) rotate(19) scale(.55)"/>
+    <use href="#clover" transform="translate(185 175) rotate(-14) scale(.9)"/>
+  </g>
+</svg>
