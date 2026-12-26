@@ -407,19 +407,27 @@ export async function getRoomQuestionsController(
     });
   }
 
-  const result = await getRoomQuestions(roomCode, hostId);
+  try {
+    const result = await getRoomQuestions(roomCode, hostId);
 
-  if (result.status === "ROOM_NOT_FOUND") {
-    return res.status(404).json({
-      message: "Room not found",
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Questions retrieved successfully",
+      total: result.questions.length,
+      questions: result.questions,
+    });
+  } catch (error) {
+    console.error("Get Room Questions Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
     });
   }
-
-  return res.status(200).json({
-    message: "Questions retrieved successfully",
-    total: result.questions.length,
-    questions: result.questions,
-  });
 }
 
 export async function startGameSessionController(
@@ -442,52 +450,60 @@ export async function startGameSessionController(
     });
   }
 
-  const result = await startGameSession(roomCode, hostId);
+  try {
+    const result = await startGameSession(roomCode, hostId);
 
-  if (result.status === "ROOM_NOT_FOUND") {
-    return res.status(404).json({
-      message: "Room not found",
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "ROOM_NOT_WAITING") {
+      return res.status(409).json({
+        message: "Room is not waiting",
+      });
+    }
+
+    if (result.status === "NO_QUESTIONS") {
+      return res.status(400).json({
+        message: "Question set has no questions",
+      });
+    }
+
+    if (result.status === "NO_PLAYERS") {
+      return res.status(400).json({
+        message: "No connected players in this room",
+      });
+    }
+
+    if (result.status === "INVALID_QUESTION_DATA") {
+      return res.status(400).json({
+        message: "Some questions do not have a correct answer",
+      });
+    }
+
+    // แจ้งทุกคนในห้องว่าเกมเริ่มแล้ว (หลังบันทึกสำเร็จ)
+    req.app.get("io")?.to(`room:${roomCode}`).emit("game-started", {
+      room_code: roomCode,
+      session_id: result.session.session_id,
+      session_number: result.session.session_number,
+      total_questions: result.total_questions,
+    });
+
+    return res.status(201).json({
+      message: "Game started successfully",
+      session: result.session,
+      total_players: result.total_players,
+      total_questions: result.total_questions,
+    });
+  } catch (error) {
+    console.error("Start Game Session Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
     });
   }
-
-  if (result.status === "ROOM_NOT_WAITING") {
-    return res.status(409).json({
-      message: "Room is not waiting",
-    });
-  }
-
-  if (result.status === "NO_QUESTIONS") {
-    return res.status(400).json({
-      message: "Question set has no questions",
-    });
-  }
-
-  if (result.status === "NO_PLAYERS") {
-    return res.status(400).json({
-      message: "No connected players in this room",
-    });
-  }
-
-  if (result.status === "INVALID_QUESTION_DATA") {
-    return res.status(400).json({
-      message: "Some questions do not have a correct answer",
-    });
-  }
-
-  // แจ้งทุกคนในห้องว่าเกมเริ่มแล้ว (หลังบันทึกสำเร็จ)
-  req.app.get("io")?.to(`room:${roomCode}`).emit("game-started", {
-    room_code: roomCode,
-    session_id: result.session.session_id,
-    session_number: result.session.session_number,
-    total_questions: result.total_questions,
-  });
-
-  return res.status(201).json({
-    message: "Game started successfully",
-    session: result.session,
-    total_players: result.total_players,
-    total_questions: result.total_questions,
-  });
 }
 
 export async function getSessionQuestionsController(

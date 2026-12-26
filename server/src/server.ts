@@ -13,6 +13,7 @@ import {
   resumePlayerInGame,
 } from "./services/session-question.service";
 import jwt, { JwtPayload } from "jsonwebtoken";
+import { corsOrigin } from "./config/security";
 
 const PORT = process.env.PORT || 5000;
 
@@ -22,7 +23,7 @@ const httpServer = createServer(app);
 // สร้าง Socket.IO Server
 const io = new Server(httpServer, {
   cors: {
-    origin: "*",
+    origin: corsOrigin,
     methods: ["GET", "POST", "PATCH"],
   },
 });
@@ -70,6 +71,24 @@ io.use((socket, next) => {
 });
 // ผู้เล่นที่เคยต่อ Socket แล้วตั้งแต่เปิด Server (ใช้แยกเข้าครั้งแรกกับต่อใหม่)
 const seenPlayers = new Set<string>();
+
+// เปลี่ยนสถานะของผู้เล่นคนเดียวกันทีละงาน เพื่อไม่ให้ join กับ disconnect เขียนทับกัน
+const playerQueues = new Map<string, Promise<unknown>>();
+
+function withPlayerLock(playerId: string, task: () => Promise<void>) {
+  const previous = playerQueues.get(playerId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(task);
+  playerQueues.set(playerId, next);
+
+  const cleanup = () => {
+    if (playerQueues.get(playerId) === next) {
+      playerQueues.delete(playerId);
+    }
+  };
+  next.then(cleanup, cleanup);
+
+  return next;
+}
 
 // เมื่อมี Client เชื่อมต่อ
 io.on("connection", (socket) => {
@@ -129,9 +148,6 @@ io.on("connection", (socket) => {
      AND rp.session_token_hash = $3`,
         [roomCode, String(roomPlayerId), sessionTokenHash],
       );
-      console.log("Room Code:", roomCode);
-      console.log("Room Player ID:", roomPlayerId);
-      console.log("Query Result:", result.rows);
       if (result.rows.length === 0) {
         socket.emit("join-room-error", {
           message: "Player not found or disconnected",
@@ -149,23 +165,38 @@ io.on("connection", (socket) => {
         });
         return;
       }
-      // อัปเดตสถานะผู้เล่น
-      await pool.query(
-        `UPDATE room_players
-        SET connection_status = 'connected'
-        WHERE room_player_id = $1
-          AND room_id = $2`,
-        [player.room_player_id, player.room_id],
-      );
+      // หลุดไปแล้วระหว่างตรวจสอบ ไม่ต้องเปลี่ยนสถานะ
+      if (!socket.connected) {
+        return;
+      }
 
       // แยก Socket Room ตาม Room Code
       const socketRoom = `room:${roomCode}`;
 
-      await socket.join(socketRoom);
+      // ตั้งข้อมูลก่อนอัปเดต ถ้าหลุดกลางทาง disconnecting จะรู้ว่าเป็นใครและต่อคิวแก้ให้
       socket.data.roomPlayerId = String(player.room_player_id);
       socket.data.roomId = String(player.room_id);
       socket.data.roomCode = roomCode;
       socket.data.sessionTokenHash = sessionTokenHash;
+
+      await withPlayerLock(socket.data.roomPlayerId, async () => {
+        // อัปเดตสถานะผู้เล่น
+        await pool.query(
+          `UPDATE room_players
+          SET connection_status = 'connected'
+          WHERE room_player_id = $1
+            AND room_id = $2`,
+          [player.room_player_id, player.room_id],
+        );
+
+        if (socket.connected) {
+          await socket.join(socketRoom);
+        }
+      });
+
+      if (!socket.connected) {
+        return;
+      }
       // ดึงรายชื่อผู้เล่นปัจจุบัน
       const playersResult = await pool.query(
         `SELECT
@@ -497,6 +528,7 @@ io.on("connection", (socket) => {
       // 8. Broadcast คะแนนล่าสุดให้ผู้เล่นในห้อง
       io.to(`room:${socket.data.roomCode}`).emit("score-updated", {
         sessionPlayerId: player.session_player_id,
+        room_player_id: roomPlayerId, // ใช้จับคู่กับรายชื่อผู้เล่น
         playerName: player.player_name,
         totalScore,
       });
@@ -524,57 +556,59 @@ io.on("connection", (socket) => {
         return;
       }
 
-      const socketRoom = `room:${roomCode}`;
+      await withPlayerLock(roomPlayerId, async () => {
+        const socketRoom = `room:${roomCode}`;
 
-      // ตรวจสอบว่ายังมี Socket อื่นของผู้เล่นคนเดียวกันอยู่หรือไม่
-      const connectedSockets = await io.in(socketRoom).fetchSockets();
+        // ตรวจสอบว่ายังมี Socket อื่นของผู้เล่นคนเดียวกันอยู่หรือไม่
+        const connectedSockets = await io.in(socketRoom).fetchSockets();
 
-      const otherSockets = connectedSockets.filter(
-        (client) =>
-          client.id !== socket.id &&
-          String(client.data.roomPlayerId) === String(roomPlayerId),
-      );
-
-      // ถ้ายังมีแท็บอื่นเชื่อมต่ออยู่ ไม่เปลี่ยนสถานะ
-      if (otherSockets.length > 0) {
-        console.log(
-          `Player ${roomPlayerId} still has another active connection`,
+        const otherSockets = connectedSockets.filter(
+          (client) =>
+            client.id !== socket.id &&
+            String(client.data.roomPlayerId) === String(roomPlayerId),
         );
-        return;
-      }
 
-      // ไม่มี Socket อื่นแล้ว จึงเปลี่ยนสถานะเป็น disconnected
-      await pool.query(
-        `UPDATE room_players
-       SET connection_status = 'disconnected'
-       WHERE room_player_id = $1
-         AND room_id = $2`,
-        [roomPlayerId, roomId],
-      );
+        // ถ้ายังมีแท็บอื่นเชื่อมต่ออยู่ ไม่เปลี่ยนสถานะ
+        if (otherSockets.length > 0) {
+          console.log(
+            `Player ${roomPlayerId} still has another active connection`,
+          );
+          return;
+        }
 
-      // ดึงรายชื่อผู้เล่นล่าสุด
-      const playersResult = await pool.query(
-        `SELECT
-         room_player_id,
-         player_name,
-         connection_status
-       FROM room_players
-       WHERE room_id = $1
-       ORDER BY joined_at ASC`,
-        [roomId],
-      );
+        // ไม่มี Socket อื่นแล้ว จึงเปลี่ยนสถานะเป็น disconnected
+        await pool.query(
+          `UPDATE room_players
+         SET connection_status = 'disconnected'
+         WHERE room_player_id = $1
+           AND room_id = $2`,
+          [roomPlayerId, roomId],
+        );
 
-      // แจ้งผู้เล่นคนอื่นว่ามีคน Disconnect
-      io.to(socketRoom).emit("player-disconnected", {
-        room_player_id: roomPlayerId,
+        // ดึงรายชื่อผู้เล่นล่าสุด
+        const playersResult = await pool.query(
+          `SELECT
+           room_player_id,
+           player_name,
+           connection_status
+         FROM room_players
+         WHERE room_id = $1
+         ORDER BY joined_at ASC`,
+          [roomId],
+        );
+
+        // แจ้งผู้เล่นคนอื่นว่ามีคน Disconnect
+        io.to(socketRoom).emit("player-disconnected", {
+          room_player_id: roomPlayerId,
+        });
+
+        // ส่งรายชื่อผู้เล่นล่าสุดให้ทุกคน
+        io.to(socketRoom).emit("player-list-updated", {
+          players: playersResult.rows,
+        });
+
+        console.log(`Player ${roomPlayerId} disconnected from room ${roomCode}`);
       });
-
-      // ส่งรายชื่อผู้เล่นล่าสุดให้ทุกคน
-      io.to(socketRoom).emit("player-list-updated", {
-        players: playersResult.rows,
-      });
-
-      console.log(`Player ${roomPlayerId} disconnected from room ${roomCode}`);
     } catch (error) {
       console.error("Socket disconnect error:", error);
     }

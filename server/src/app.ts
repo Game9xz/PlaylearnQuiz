@@ -4,10 +4,16 @@ import authRoutes from "./routes/auth.routes";
 import questionSetRoutes from "./routes/question-set.routes";
 import questionRoutes from "./routes/question.routes";
 import roomRoutes from "./routes/room.routes";
+import { corsOrigin } from "./config/security";
 
 const app = express();
 
-app.use(cors());
+// เมื่ออยู่หลัง Reverse Proxy ต้องตั้ง TRUST_PROXY เพื่อให้เห็น IP จริงของผู้ใช้
+if (process.env.TRUST_PROXY) {
+  app.set("trust proxy", Number(process.env.TRUST_PROXY));
+}
+
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json());
 
 // Routes
