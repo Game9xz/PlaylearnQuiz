@@ -32,7 +32,8 @@ export async function submitAnswer(data: SubmitAnswerInput) {
    JOIN game_sessions gs
      ON gs.session_id = sq.session_id
    WHERE sq.session_question_id = $1
-   FOR UPDATE OF sq`,
+   FOR UPDATE OF sq
+   FOR SHARE OF gs`,
       [data.sessionQuestionId],
     );
 

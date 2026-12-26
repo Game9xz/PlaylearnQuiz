@@ -103,9 +103,19 @@ export async function createQuestion(
   }
 }
 
+// ผู้ที่ไม่ใช่เจ้าของชุดคำถาม (อ่านชุด public) ต้องไม่เห็นเฉลย
+function withoutAnswers<T extends { options: { is_correct?: boolean }[] }>(
+  question: T,
+) {
+  return {
+    ...question,
+    options: question.options.map(({ is_correct, ...option }) => option),
+  };
+}
+
 export async function getAllQuestions(setId: string, userId: string) {
   const questionSet = await pool.query(
-    `SELECT set_id
+    `SELECT set_id, (user_id = $2) AS is_owner
      FROM question_sets
      WHERE set_id = $1
      AND (user_id = $2 OR is_public = TRUE)`,
@@ -145,7 +155,9 @@ export async function getAllQuestions(setId: string, userId: string) {
     [setId],
   );
 
-  return result.rows;
+  return questionSet.rows[0].is_owner
+    ? result.rows
+    : result.rows.map(withoutAnswers);
 }
 
 export async function getQuestionById(
@@ -155,7 +167,7 @@ export async function getQuestionById(
 ) {
   // ตรวจสอบสิทธิ์เข้าถึง Question Set
   const questionSet = await pool.query(
-    `SELECT set_id
+    `SELECT set_id, (user_id = $2) AS is_owner
      FROM question_sets
      WHERE set_id = $1
      AND (user_id = $2 OR is_public = TRUE)`,
@@ -202,7 +214,9 @@ export async function getQuestionById(
 
   return {
     status: "SUCCESS",
-    question: result.rows[0],
+    question: questionSet.rows[0].is_owner
+      ? result.rows[0]
+      : withoutAnswers(result.rows[0]),
   };
 }
 

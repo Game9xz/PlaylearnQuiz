@@ -117,6 +117,8 @@ export interface JoinRoomInput {
   playerName: string;
 }
 
+export const MAX_PLAYERS_PER_ROOM = 50;
+
 export async function joinRoom(data: JoinRoomInput) {
   const client = await pool.connect();
 
@@ -144,6 +146,27 @@ export async function joinRoom(data: JoinRoomInput) {
       return { status: "ROOM_NOT_JOINABLE" };
     }
 
+    // นับผู้เล่นทุกสถานะ เพราะคนที่หลุดยังกลับเข้ามาด้วย Token เดิมได้
+    // (ห้องถูก Lock อยู่ คำขอ join พร้อมกันจึงตรวจทีละคำขอ)
+    const playerCheck = await client.query(
+      `SELECT
+         COUNT(*)::int AS total,
+         COALESCE(BOOL_OR(LOWER(player_name) = LOWER($2)), FALSE) AS name_taken
+       FROM room_players
+       WHERE room_id = $1`,
+      [room.room_id, data.playerName],
+    );
+
+    if (playerCheck.rows[0].name_taken) {
+      await client.query("ROLLBACK");
+      return { status: "NAME_TAKEN" };
+    }
+
+    if (playerCheck.rows[0].total >= MAX_PLAYERS_PER_ROOM) {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_FULL" };
+    }
+
     // สร้าง Token แบบสุ่มสำหรับผู้เล่น
     const sessionToken = randomBytes(32).toString("hex");
 
@@ -160,7 +183,7 @@ export async function joinRoom(data: JoinRoomInput) {
         connection_status, 
         session_token_hash
       )
-      VALUES ($1, $2, 'connected', $3)
+      VALUES ($1, $2, 'disconnected', $3)
       RETURNING
         room_player_id,
         room_id,
@@ -220,10 +243,11 @@ export async function getRoomPlayers(roomCode: string, hostId: string) {
 
 export type RoomStatus = "waiting" | "in_progress" | "finished";
 
+// ใช้สำหรับจบเกมเท่านั้น — การเริ่มเกมต้องทำผ่าน startGameSession()
 export async function updateRoomStatus(
   roomCode: string,
   hostId: string,
-  newStatus: RoomStatus,
+  newStatus: Extract<RoomStatus, "finished">,
 ) {
   const client = await pool.connect();
 
@@ -246,30 +270,88 @@ export async function updateRoomStatus(
     }
 
     const currentStatus = roomResult.rows[0].status;
+    const roomId = roomResult.rows[0].room_id;
 
-    // 2. ตรวจสอบการเปลี่ยนสถานะ
-    const allowedTransitions: Record<string, string[]> = {
-      waiting: ["in_progress"],
-      in_progress: ["finished"],
-      finished: [],
-    };
+    // 2. ป้องกันการจบเกมซ้ำ และอนุญาตเฉพาะห้องที่กำลังเล่นอยู่
+    if (currentStatus === "finished") {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_ALREADY_FINISHED" };
+    }
 
-    if (!allowedTransitions[currentStatus]?.includes(newStatus)) {
+    if (currentStatus !== "in_progress") {
       await client.query("ROLLBACK");
       return { status: "INVALID_TRANSITION" };
     }
 
-    // 3. Update สถานะ
+    // 3. ต้องมี Game Session ที่ in_progress อยู่จริง (ล็อกแถวไว้ใน Transaction)
+    const activeSessionResult = await client.query(
+      `SELECT session_id
+       FROM game_sessions
+       WHERE room_id = $1
+         AND status = 'in_progress'
+       FOR UPDATE`,
+      [roomId],
+    );
+
+    if (activeSessionResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "NO_ACTIVE_SESSION" };
+    }
+
+    // 4. จบ Game Session
+    await client.query(
+      `UPDATE game_sessions
+       SET status = 'finished',
+           ended_at = NOW()
+       WHERE room_id = $1
+         AND status = 'in_progress'`,
+      [roomId],
+    );
+
+    // บันทึกอันดับสุดท้าย (คะแนนเท่ากันได้อันดับเดียวกัน)
+    const sessionId = activeSessionResult.rows[0].session_id;
+
+    await client.query(
+      `UPDATE session_players sp
+       SET final_rank = ranked.rank
+       FROM (
+         SELECT
+           session_player_id,
+           RANK() OVER (ORDER BY total_score DESC) AS rank
+         FROM session_players
+         WHERE session_id = $1
+       ) ranked
+       WHERE sp.session_player_id = ranked.session_player_id`,
+      [sessionId],
+    );
+
+    const leaderboardResult = await client.query(
+      `SELECT
+         sp.session_player_id,
+         rp.room_player_id,
+         rp.player_name,
+         sp.total_score,
+         sp.final_rank AS rank
+       FROM session_players sp
+       JOIN room_players rp
+         ON rp.room_player_id = sp.room_player_id
+       WHERE sp.session_id = $1
+       ORDER BY sp.final_rank ASC, sp.session_player_id ASC`,
+      [sessionId],
+    );
+
+    // 5. จบห้อง
     const result = await client.query(
       `UPDATE rooms
        SET status = $1
        WHERE room_id = $2
+         AND status = 'in_progress'
        RETURNING
          room_id,
          room_code,
          game_mode,
          status`,
-      [newStatus, roomResult.rows[0].room_id],
+      [newStatus, roomId],
     );
 
     await client.query("COMMIT");
@@ -277,6 +359,7 @@ export async function updateRoomStatus(
     return {
       status: "SUCCESS",
       room: result.rows[0],
+      leaderboard: leaderboardResult.rows,
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -286,22 +369,59 @@ export async function updateRoomStatus(
   }
 }
 
-export async function leaveRoom(roomCode: string, roomPlayerId: string) {
+export async function leaveRoom(
+  roomCode: string,
+  roomPlayerId: string,
+  sessionToken: string,
+) {
+  // เก็บเฉพาะ Hash ใน Database จึงต้อง Hash ก่อนเทียบ (เหมือน join-room ของ Socket)
+  const sessionTokenHash = createHash("sha256")
+    .update(sessionToken)
+    .digest("hex");
+
+  // 1. ตรวจว่าห้องมีอยู่ และ Token เป็นของผู้เล่นคนใดในห้องนี้
+  const identityResult = await pool.query(
+    `SELECT rp.room_player_id
+     FROM rooms r
+     LEFT JOIN room_players rp
+       ON rp.room_id = r.room_id
+      AND rp.session_token_hash = $2
+     WHERE r.room_code = $1`,
+    [roomCode, sessionTokenHash],
+  );
+
+  if (identityResult.rows.length === 0) {
+    return { status: "ROOM_NOT_FOUND" };
+  }
+
+  const tokenPlayerId = identityResult.rows[0].room_player_id;
+
+  if (tokenPlayerId === null) {
+    return { status: "INVALID_TOKEN" };
+  }
+
+  // 2. ผู้เล่นสั่ง Leave ได้เฉพาะตัวเอง
+  if (String(tokenPlayerId) !== roomPlayerId) {
+    return { status: "FORBIDDEN" };
+  }
+
+  // 3. ใส่เงื่อนไข Token ซ้ำใน UPDATE เพื่อให้ตรวจและแก้ไขใน Statement เดียว
   const result = await pool.query(
     `UPDATE room_players
      SET connection_status = 'disconnected'
      WHERE room_player_id = $1
+       AND session_token_hash = $2
        AND room_id = (
          SELECT room_id
          FROM rooms
-         WHERE room_code = $2
+         WHERE room_code = $3
        )
      RETURNING room_player_id, room_id, player_name, connection_status`,
-    [roomPlayerId, roomCode],
+    [roomPlayerId, sessionTokenHash, roomCode],
   );
 
   if (result.rows.length === 0) {
-    return { status: "PLAYER_NOT_FOUND" };
+    return { status: "INVALID_TOKEN" };
   }
 
   return {
@@ -556,10 +676,95 @@ export async function startGameSession(
   }
 }
 
+// ให้ครูดูคำถามของ Session ที่กำลังเล่น เพื่อรู้ session_question_id (ไม่ส่งเฉลย)
+export async function getSessionQuestions(roomCode: string, hostId: string) {
+  const roomResult = await pool.query(
+    `SELECT room_id
+     FROM rooms
+     WHERE room_code = $1
+       AND host_id = $2`,
+    [roomCode, hostId],
+  );
+
+  if (roomResult.rows.length === 0) {
+    return { status: "ROOM_NOT_FOUND" as const };
+  }
+
+  const sessionResult = await pool.query(
+    `SELECT session_id
+     FROM game_sessions
+     WHERE room_id = $1
+       AND status = 'in_progress'
+     ORDER BY session_number DESC
+     LIMIT 1`,
+    [roomResult.rows[0].room_id],
+  );
+
+  if (sessionResult.rows.length === 0) {
+    return { status: "NO_ACTIVE_SESSION" as const };
+  }
+
+  const sessionId = sessionResult.rows[0].session_id;
+
+  const questionResult = await pool.query(
+    `SELECT
+       session_question_id,
+       question_order,
+       question_text,
+       options_snapshot AS options,
+       points,
+       time_limit,
+       started_at
+     FROM session_questions
+     WHERE session_id = $1
+     ORDER BY question_order ASC`,
+    [sessionId],
+  );
+
+  return {
+    status: "SUCCESS" as const,
+    session_id: sessionId,
+    questions: questionResult.rows,
+  };
+}
+
 export async function getPlayerGameSession(
   roomCode: string,
   roomPlayerId: string,
+  sessionToken: string,
 ) {
+  // เก็บเฉพาะ Hash ใน Database จึงต้อง Hash ก่อนเทียบ (เหมือน join-room และ leave)
+  const sessionTokenHash = createHash("sha256")
+    .update(sessionToken)
+    .digest("hex");
+
+  // 1. ตรวจว่าห้องมีอยู่ และ Token เป็นของผู้เล่นคนใดในห้องนี้
+  const identityResult = await pool.query(
+    `SELECT rp.room_player_id
+     FROM rooms r
+     LEFT JOIN room_players rp
+       ON rp.room_id = r.room_id
+      AND rp.session_token_hash = $2
+     WHERE r.room_code = $1`,
+    [roomCode, sessionTokenHash],
+  );
+
+  if (identityResult.rows.length === 0) {
+    return { status: "ROOM_NOT_FOUND" };
+  }
+
+  const tokenPlayerId = identityResult.rows[0].room_player_id;
+
+  if (tokenPlayerId === null) {
+    return { status: "INVALID_TOKEN" };
+  }
+
+  // 2. ผู้เล่นดูข้อมูลได้เฉพาะของตัวเอง
+  if (String(tokenPlayerId) !== roomPlayerId) {
+    return { status: "FORBIDDEN" };
+  }
+
+  // 3. ดึง Session ล่าสุดของผู้เล่น
   const result = await pool.query(
     `SELECT
        gs.session_id,
@@ -592,8 +797,11 @@ export async function getPlayerGameSession(
   );
 
   if (result.rows.length === 0) {
-    return null;
+    return { status: "SESSION_NOT_FOUND" };
   }
 
-  return result.rows[0];
+  return {
+    status: "SUCCESS",
+    session: result.rows[0],
+  };
 }

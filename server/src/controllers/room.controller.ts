@@ -8,13 +8,13 @@ import {
   type JoinRoomInput,
   getRoomPlayers,
   updateRoomStatus,
-  type RoomStatus,
 } from "../services/room.service";
 import {
   leaveRoom,
   getRoomQuestions,
   startGameSession,
   getPlayerGameSession,
+  getSessionQuestions,
 } from "../services/room.service";
 
 // Validation Schema
@@ -40,7 +40,7 @@ const joinRoomSchema = z.object({
 });
 
 const updateRoomStatusSchema = z.object({
-  status: z.enum(["in_progress", "finished"]),
+  status: z.enum(["finished"]),
 });
 
 export async function createRoomController(req: AuthRequest, res: Response) {
@@ -164,6 +164,18 @@ export async function joinRoomController(req: AuthRequest, res: Response) {
       });
     }
 
+    if (result.status === "NAME_TAKEN") {
+      return res.status(409).json({
+        message: "Player name is already taken in this room",
+      });
+    }
+
+    if (result.status === "ROOM_FULL") {
+      return res.status(409).json({
+        message: "Room is full",
+      });
+    }
+
     return res.status(201).json({
       message: "Joined room successfully",
       player: result.player,
@@ -254,7 +266,7 @@ export async function updateRoomStatusController(
     const result = await updateRoomStatus(
       roomCode,
       hostId,
-      validation.data.status as RoomStatus,
+      validation.data.status,
     );
 
     if (result.status === "ROOM_NOT_FOUND") {
@@ -268,6 +280,24 @@ export async function updateRoomStatusController(
         message: "Invalid room status transition",
       });
     }
+
+    if (result.status === "ROOM_ALREADY_FINISHED") {
+      return res.status(409).json({
+        message: "Room is already finished",
+      });
+    }
+
+    if (result.status === "NO_ACTIVE_SESSION") {
+      return res.status(409).json({
+        message: "No active game session found for this room",
+      });
+    }
+
+    // แจ้งทุกคนในห้องว่าเกมจบแล้ว (หลังบันทึกสำเร็จ)
+    req.app.get("io")?.to(`room:${roomCode}`).emit("game-finished", {
+      room_code: roomCode,
+      leaderboard: result.leaderboard,
+    });
 
     return res.status(200).json({
       message: "Room status updated successfully",
@@ -291,6 +321,21 @@ export async function leaveRoomController(req: AuthRequest, res: Response) {
     });
   }
 
+  // ยืนยันตัวตนผู้เล่นด้วย Session Token ที่ได้จากตอน Join
+  const sessionToken = req.get("X-Session-Token");
+
+  if (!sessionToken) {
+    return res.status(401).json({
+      message: "Session token required",
+    });
+  }
+
+  if (!/^[a-f0-9]{64}$/i.test(sessionToken)) {
+    return res.status(401).json({
+      message: "Invalid session token",
+    });
+  }
+
   const schema = z.object({
     room_player_id: z.coerce.string().regex(/^[1-9]\d*$/, "Invalid Player ID"),
   });
@@ -304,18 +349,42 @@ export async function leaveRoomController(req: AuthRequest, res: Response) {
     });
   }
 
-  const result = await leaveRoom(roomCode, validation.data.room_player_id);
+  try {
+    const result = await leaveRoom(
+      roomCode,
+      validation.data.room_player_id,
+      sessionToken,
+    );
 
-  if (result.status === "PLAYER_NOT_FOUND") {
-    return res.status(404).json({
-      message: "Player not found in this room",
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "INVALID_TOKEN") {
+      return res.status(401).json({
+        message: "Invalid session token",
+      });
+    }
+
+    if (result.status === "FORBIDDEN") {
+      return res.status(403).json({
+        message: "You can only leave the room as yourself",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Player left room successfully",
+      player: result.player,
+    });
+  } catch (error) {
+    console.error("Leave Room Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
     });
   }
-
-  return res.status(200).json({
-    message: "Player left room successfully",
-    player: result.player,
-  });
 }
 
 export async function getRoomQuestionsController(
@@ -405,12 +474,70 @@ export async function startGameSessionController(
     });
   }
 
+  // แจ้งทุกคนในห้องว่าเกมเริ่มแล้ว (หลังบันทึกสำเร็จ)
+  req.app.get("io")?.to(`room:${roomCode}`).emit("game-started", {
+    room_code: roomCode,
+    session_id: result.session.session_id,
+    session_number: result.session.session_number,
+    total_questions: result.total_questions,
+  });
+
   return res.status(201).json({
     message: "Game started successfully",
     session: result.session,
     total_players: result.total_players,
     total_questions: result.total_questions,
   });
+}
+
+export async function getSessionQuestionsController(
+  req: AuthRequest,
+  res: Response,
+) {
+  const roomCode = req.params.roomCode;
+
+  if (typeof roomCode !== "string" || !/^[A-Z0-9]{8}$/.test(roomCode)) {
+    return res.status(400).json({
+      message: "Invalid Room Code",
+    });
+  }
+
+  const hostId = req.user?.userId;
+
+  if (!hostId) {
+    return res.status(401).json({
+      message: "Unauthorized",
+    });
+  }
+
+  try {
+    const result = await getSessionQuestions(roomCode, hostId);
+
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "NO_ACTIVE_SESSION") {
+      return res.status(409).json({
+        message: "No active game session found for this room",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Session questions retrieved successfully",
+      session_id: result.session_id,
+      total: result.questions.length,
+      questions: result.questions,
+    });
+  } catch (error) {
+    console.error("Get Session Questions Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
 }
 
 export async function getPlayerGameSessionController(
@@ -422,6 +549,21 @@ export async function getPlayerGameSessionController(
   if (typeof roomCode !== "string" || !/^[A-Z0-9]{8}$/.test(roomCode)) {
     return res.status(400).json({
       message: "Invalid Room Code",
+    });
+  }
+
+  // ยืนยันตัวตนผู้เล่นด้วย Session Token ที่ได้จากตอน Join
+  const sessionToken = req.get("X-Session-Token");
+
+  if (!sessionToken) {
+    return res.status(401).json({
+      message: "Session token required",
+    });
+  }
+
+  if (!/^[a-f0-9]{64}$/i.test(sessionToken)) {
+    return res.status(401).json({
+      message: "Invalid session token",
     });
   }
 
@@ -438,19 +580,46 @@ export async function getPlayerGameSessionController(
     });
   }
 
-  const session = await getPlayerGameSession(
-    roomCode,
-    validation.data.room_player_id,
-  );
+  try {
+    const result = await getPlayerGameSession(
+      roomCode,
+      validation.data.room_player_id,
+      sessionToken,
+    );
 
-  if (!session) {
-    return res.status(404).json({
-      message: "Game session not found for this player",
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "INVALID_TOKEN") {
+      return res.status(401).json({
+        message: "Invalid session token",
+      });
+    }
+
+    if (result.status === "FORBIDDEN") {
+      return res.status(403).json({
+        message: "You can only view your own game session",
+      });
+    }
+
+    if (result.status === "SESSION_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Game session not found for this player",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Game session retrieved successfully",
+      session: result.session,
+    });
+  } catch (error) {
+    console.error("Get Player Game Session Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
     });
   }
-
-  return res.status(200).json({
-    message: "Game session retrieved successfully",
-    session,
-  });
 }
