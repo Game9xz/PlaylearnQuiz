@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticateToken } from "../middlewares/auth.middleware";
+import { joinLimiter } from "../config/security";
 import {
   createRoomController,
   getRoomDetailsController,
@@ -20,7 +21,7 @@ const router = Router();
 // Create Room
 router.post("/", authenticateToken, createRoomController);
 // Join Room
-router.post("/join", joinRoomController);
+router.post("/join", joinLimiter, joinRoomController);
 router.post("/:roomCode/start", authenticateToken, startGameSessionController);
 // Get Room Details
 router.get("/:roomCode", authenticateToken, getRoomDetailsController);
