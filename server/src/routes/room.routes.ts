@@ -12,6 +12,7 @@ import {
   getRoomQuestionsController,
   startGameSessionController,
   getPlayerGameSessionController,
+  getSessionQuestionsController,
 } from "../controllers/room.controller";
 
 const router = Router();
@@ -27,6 +28,12 @@ router.get("/:roomCode", authenticateToken, getRoomDetailsController);
 router.get("/:roomCode/players", authenticateToken, getRoomPlayersController);
 // Update Room Status
 router.get("/:roomCode/session", getPlayerGameSessionController);
+// Get Session Questions (Host)
+router.get(
+  "/:roomCode/session/questions",
+  authenticateToken,
+  getSessionQuestionsController,
+);
 
 router.patch(
   "/:roomCode/status",

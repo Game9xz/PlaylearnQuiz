@@ -7,7 +7,10 @@ import app from "./app";
 import { pool } from "./config/database";
 import { createHash } from "crypto";
 import { submitAnswer } from "./services/answer.service";
-import { startSessionQuestion } from "./services/session-question.service";
+import {
+  startSessionQuestion,
+  getQuestionResult,
+} from "./services/session-question.service";
 import jwt, { JwtPayload } from "jsonwebtoken";
 
 const PORT = process.env.PORT || 5000;
@@ -22,6 +25,9 @@ const io = new Server(httpServer, {
     methods: ["GET", "POST", "PATCH"],
   },
 });
+
+// ให้ Controller ของ REST ส่ง Event ได้ผ่าน req.app.get("io")
+app.set("io", io);
 
 io.use((socket, next) => {
   try {
@@ -61,6 +67,9 @@ io.use((socket, next) => {
     next(new Error("Invalid or expired token"));
   }
 });
+// ผู้เล่นที่เคยต่อ Socket แล้วตั้งแต่เปิด Server (ใช้แยกเข้าครั้งแรกกับต่อใหม่)
+const seenPlayers = new Set<string>();
+
 // เมื่อมี Client เชื่อมต่อ
 io.on("connection", (socket) => {
   console.log("Client connected:", socket.id);
@@ -182,7 +191,11 @@ io.on("connection", (socket) => {
       });
 
       // แจ้งผู้เล่นคนอื่นในห้องเดียวกัน
-      if (wasDisconnected) {
+      const isReconnect =
+        wasDisconnected && seenPlayers.has(socket.data.roomPlayerId);
+      seenPlayers.add(socket.data.roomPlayerId);
+
+      if (isReconnect) {
         socket.to(socketRoom).emit("player-reconnected", {
           room_player_id: player.room_player_id,
           player_name: player.player_name,
@@ -349,9 +362,23 @@ io.on("connection", (socket) => {
       }
 
       // แจ้งทุกคนในห้องว่าคำถามเริ่มแล้ว
-      io.to(`room:${socket.data.roomCode}`).emit(
-        "question-started",
-        result.question,
+      const questionRoom = `room:${socket.data.roomCode}`;
+      io.to(questionRoom).emit("question-started", result.question);
+
+      // ปิดคำถามเมื่อหมดเวลา (เผื่อ 500ms ให้คำตอบที่ส่งทันเวลาบันทึกเสร็จ)
+      setTimeout(
+        async () => {
+          try {
+            const summary = await getQuestionResult(sessionQuestionId);
+
+            if (summary) {
+              io.to(questionRoom).emit("question-ended", summary);
+            }
+          } catch (error) {
+            console.error("End question error:", error);
+          }
+        },
+        result.question!.time_limit * 1000 + 500,
       );
 
       console.log(
@@ -550,7 +577,19 @@ async function startServer() {
     console.log("PostgreSQL connected successfully!");
 
     // ใช้ httpServer.listen แทน app.listen
-    httpServer.listen(PORT, () => {
+    httpServer.listen(PORT, async () => {
+      // ยังไม่มี Socket ใดต่ออยู่ จึงล้างสถานะที่ค้างจากรอบก่อน
+      // (ทำหลัง listen สำเร็จ เพื่อไม่ให้ Server ตัวที่สองซึ่งเปิดพอร์ตไม่ได้ไปแก้ข้อมูล)
+      try {
+        await pool.query(
+          `UPDATE room_players
+           SET connection_status = 'disconnected'
+           WHERE connection_status = 'connected'`,
+        );
+      } catch (error) {
+        console.error("Reset connection status error:", error);
+      }
+
       console.log(`🚀 PlayLearn API running on http://localhost:${PORT}`);
       console.log("🔌 Socket.IO server is ready!");
     });
