@@ -10,6 +10,7 @@ import { submitAnswer } from "./services/answer.service";
 import {
   startSessionQuestion,
   getQuestionResult,
+  resumePlayerInGame,
 } from "./services/session-question.service";
 import jwt, { JwtPayload } from "jsonwebtoken";
 
@@ -205,6 +206,16 @@ io.on("connection", (socket) => {
           room_player_id: player.room_player_id,
           player_name: player.player_name,
         });
+      }
+
+      // ต่อเข้ามาระหว่างเกม: ให้เล่นต่อได้ และส่งคำถามที่ยังเปิดอยู่ให้เฉพาะคนนี้
+      const resumed = await resumePlayerInGame(
+        socket.data.roomId,
+        socket.data.roomPlayerId,
+      );
+
+      if (resumed?.openQuestion) {
+        socket.emit("question-started", resumed.openQuestion);
       }
 
       console.log(`${player.player_name} joined Socket Room: ${roomCode}`);

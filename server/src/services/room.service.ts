@@ -117,7 +117,7 @@ export interface JoinRoomInput {
   playerName: string;
 }
 
-export const MAX_PLAYERS_PER_ROOM = 50;
+export const MAX_PLAYERS_PER_ROOM = 150;
 
 export async function joinRoom(data: JoinRoomInput) {
   const client = await pool.connect();
