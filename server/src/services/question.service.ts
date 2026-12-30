@@ -3,7 +3,6 @@ import { pool } from "../config/database";
 interface CreateQuestionInput {
   questionText: string;
   timeLimit: number;
-  points: number;
   options: {
     optionKey: string;
     optionText: string;
@@ -41,10 +40,9 @@ export async function createQuestion(
       `INSERT INTO questions (
         set_id,
         question_text,
-        time_limit,
-        points
+        time_limit
       )
-      VALUES ($1, $2, $3, $4)
+      VALUES ($1, $2, $3)
       RETURNING
         question_id,
         set_id,
@@ -52,7 +50,7 @@ export async function createQuestion(
         time_limit,
         points,
         created_at`,
-      [setId, data.questionText, data.timeLimit, data.points],
+      [setId, data.questionText, data.timeLimit],
     );
 
     const question = questionResult.rows[0];
@@ -223,7 +221,6 @@ export async function getQuestionById(
 export interface UpdateQuestionInput {
   questionText: string;
   timeLimit: number;
-  points: number;
   options: {
     optionKey: "A" | "B" | "C" | "D";
     optionText: string;
@@ -276,11 +273,10 @@ export async function updateQuestion(
     await client.query(
       `UPDATE questions
        SET question_text = $1,
-           time_limit = $2,
-           points = $3
-       WHERE question_id = $4
-       AND set_id = $5`,
-      [data.questionText, data.timeLimit, data.points, questionId, setId],
+           time_limit = $2
+       WHERE question_id = $3
+       AND set_id = $4`,
+      [data.questionText, data.timeLimit, questionId, setId],
     );
 
     // 4. ลบ Options เดิม

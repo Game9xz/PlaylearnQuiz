@@ -6,12 +6,12 @@ import { Server } from "socket.io";
 import app from "./app";
 import { pool } from "./config/database";
 import { createHash } from "crypto";
-import { submitAnswer } from "./services/answer.service";
 import {
   startSessionQuestion,
+  submitAnswer,
   getQuestionResult,
-  resumePlayerInGame,
-} from "./services/session-question.service";
+} from "./games/mode-classic";
+import { resumePlayerInGame } from "./services/session-question.service";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
 
