@@ -15,7 +15,7 @@ export async function registerUser(data: RegisterInput) {
   const result = await pool.query(
     `INSERT INTO users (username, email, password_hash)
          VALUES ($1, $2, $3)
-         RETURNING user_id, username, email, created_at`,
+         RETURNING user_id, username, email, role, created_at`,
     [data.username, data.email, hashedPassword],
   );
 
@@ -26,7 +26,7 @@ export async function registerUser(data: RegisterInput) {
 export async function loginUser(email: string, password: string) {
   // 1. Find user by email
   const result = await pool.query(
-    `SELECT user_id, username, email, password_hash
+    `SELECT user_id, username, email, password_hash, role, is_active
          FROM users
          WHERE email = $1`,
     [email],
@@ -50,12 +50,14 @@ export async function loginUser(email: string, password: string) {
     user_id: user.user_id,
     username: user.username,
     email: user.email,
+    role: user.role as string,
+    is_active: user.is_active as boolean,
   };
 }
 
 export async function getUserById(userId: string) {
   const result = await pool.query(
-    `SELECT user_id, username, email, created_at
+    `SELECT user_id, username, email, role, created_at
          FROM users
          WHERE user_id = $1`,
     [userId],

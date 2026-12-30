@@ -14,6 +14,7 @@ import {
   startGameSessionController,
   getPlayerGameSessionController,
   getSessionQuestionsController,
+  kickPlayerController,
 } from "../controllers/room.controller";
 
 const router = Router();
@@ -27,6 +28,12 @@ router.post("/:roomCode/start", authenticateToken, startGameSessionController);
 router.get("/:roomCode", authenticateToken, getRoomDetailsController);
 // Get Room Players
 router.get("/:roomCode/players", authenticateToken, getRoomPlayersController);
+// Kick Player (Host, ตอนรอผู้เล่น)
+router.delete(
+  "/:roomCode/players/:roomPlayerId",
+  authenticateToken,
+  kickPlayerController,
+);
 // Update Room Status
 router.get("/:roomCode/session", getPlayerGameSessionController);
 // Get Session Questions (Host)

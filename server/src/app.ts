@@ -4,6 +4,7 @@ import authRoutes from "./routes/auth.routes";
 import questionSetRoutes from "./routes/question-set.routes";
 import questionRoutes from "./routes/question.routes";
 import roomRoutes from "./routes/room.routes";
+import adminRoutes from "./admin/admin.routes";
 import { corsOrigin } from "./config/security";
 
 const app = express();
@@ -21,6 +22,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/question-sets", questionSetRoutes);
 app.use("/api/question-sets", questionRoutes);
 app.use("/api/rooms", roomRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.get("/", (req, res) => {
   res.json({

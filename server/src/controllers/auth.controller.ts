@@ -84,6 +84,15 @@ export async function login(req: Request, res: Response) {
       });
     }
 
+    // บอกว่าถูกระงับเฉพาะเมื่อรหัสผ่านถูกแล้ว
+    const { is_active, ...profile } = user;
+
+    if (!is_active) {
+      return res.status(403).json({
+        message: "Account is suspended",
+      });
+    }
+
     // Check JWT secret
     const secret = process.env.JWT_SECRET;
 
@@ -99,7 +108,7 @@ export async function login(req: Request, res: Response) {
     return res.status(200).json({
       message: "Login successful",
       token,
-      user,
+      user: profile,
     });
   } catch (error) {
     console.error("Login error:", error);

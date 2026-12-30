@@ -451,6 +451,76 @@ export async function leaveRoom(
   };
 }
 
+// ครูเตะผู้เล่นออกได้เฉพาะตอนห้องยังรอผู้เล่น (ยังไม่มีข้อมูลเกมผูกกับผู้เล่น)
+export async function kickPlayer(
+  roomCode: string,
+  hostId: string,
+  roomPlayerId: string,
+) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Lock ห้อง ไม่ให้เริ่มเกมแทรกระหว่างเตะ
+    const roomResult = await client.query(
+      `SELECT room_id, status
+       FROM rooms
+       WHERE room_code = $1
+         AND host_id = $2
+       FOR UPDATE`,
+      [roomCode, hostId],
+    );
+
+    if (roomResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_FOUND" as const };
+    }
+
+    const room = roomResult.rows[0];
+
+    if (room.status !== "waiting") {
+      await client.query("ROLLBACK");
+      return { status: "ROOM_NOT_WAITING" as const };
+    }
+
+    // ลบออกจากห้อง: Token เดิมใช้ไม่ได้อีก ชื่อและที่ว่างกลับมาให้คนอื่น
+    const result = await client.query(
+      `DELETE FROM room_players
+       WHERE room_player_id = $1
+         AND room_id = $2
+       RETURNING room_player_id, player_name`,
+      [roomPlayerId, room.room_id],
+    );
+
+    if (result.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "PLAYER_NOT_FOUND" as const };
+    }
+
+    const players = await client.query(
+      `SELECT room_player_id, player_name, connection_status
+       FROM room_players
+       WHERE room_id = $1
+       ORDER BY joined_at ASC`,
+      [room.room_id],
+    );
+
+    await client.query("COMMIT");
+
+    return {
+      status: "SUCCESS" as const,
+      player: result.rows[0],
+      players: players.rows,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 type GetRoomQuestionsResult =
   | {
       status: "ROOM_NOT_FOUND";

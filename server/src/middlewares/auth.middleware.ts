@@ -1,17 +1,21 @@
 import { Request, Response, NextFunction } from "express";
 import jwt, { JwtPayload } from "jsonwebtoken";
+import { getAccountAccess } from "../services/account.service";
 
 export interface AuthRequest extends Request {
   user?: {
     userId: string;
+    role: string;
   };
 }
 
-export function authenticateToken(
+export async function authenticateToken(
   req: AuthRequest,
   res: Response,
   next: NextFunction,
 ) {
+  let userId: string;
+
   try {
     const authHeader = req.headers.authorization;
 
@@ -46,15 +50,40 @@ export function authenticateToken(
       });
     }
 
-    // Attach user information to request
-    req.user = {
-      userId: String(decoded.userId),
-    };
-
-    next();
+    userId = String(decoded.userId);
   } catch (error) {
     return res.status(401).json({
       message: "Invalid or expired token",
     });
   }
+
+  try {
+    const account = await getAccountAccess(userId);
+
+    if (!account) {
+      return res.status(401).json({
+        message: "Invalid or expired token",
+      });
+    }
+
+    if (!account.is_active) {
+      return res.status(403).json({
+        message: "Account is suspended",
+      });
+    }
+
+    // Attach user information to request
+    req.user = {
+      userId,
+      role: account.role,
+    };
+  } catch (error) {
+    console.error("Authentication error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+
+  next();
 }
