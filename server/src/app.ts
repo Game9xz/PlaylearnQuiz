@@ -6,6 +6,8 @@ import questionRoutes from "./routes/question.routes";
 import roomRoutes from "./routes/room.routes";
 import adminRoutes from "./admin/admin.routes";
 import exportRoutes from "./export/export.routes";
+import imageRoutes from "./images/image.routes";
+import { UPLOAD_DIR } from "./images/image.storage";
 import { corsOrigin } from "./config/security";
 
 const app = express();
@@ -22,6 +24,16 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/question-sets", questionSetRoutes);
 app.use("/api/question-sets", questionRoutes);
+app.use("/api/question-sets", imageRoutes);
+// ไฟล์รูปเปิดได้โดยไม่ต้อง login เพราะนักเรียนไม่มีบัญชี (ชื่อไฟล์สุ่ม เดาไม่ได้)
+app.use(
+  "/uploads",
+  express.static(UPLOAD_DIR, {
+    immutable: true,
+    maxAge: "1y",
+    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+  }),
+);
 app.use("/api/rooms", exportRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/admin", adminRoutes);

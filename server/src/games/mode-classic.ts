@@ -92,6 +92,7 @@ export async function startSessionQuestion(sessionQuestionId: number) {
          sq.session_id,
          sq.question_order,
          sq.question_text,
+         sq.image_url,
          sq.options_snapshot AS options,
          sq.points,
          sq.time_limit,

@@ -17,7 +17,7 @@ import { pool } from "../config/database";
 //   client -> "gold-steal"       { roomPlayerId }
 //   server -> "gold-steal-result" { from, amount, totalScore }
 //   server -> "gold-stolen"      ส่งให้คนที่ถูกขโมย { by, amount, totalScore }
-//   server -> "score-updated"    ทุกคนในห้อง
+//   server -> "score-updated"    เฉพาะครู (ผู้เล่นได้ทองตัวเองจากผลหีบ/ขโมยอยู่แล้ว)
 //   server -> "game-finished"    หมดเวลา หรือครูกดจบ
 
 export const CHEST_COUNT = 3;
@@ -144,6 +144,7 @@ async function getTurnQuestion(client: PoolClient, eventId: string) {
     `SELECT
        sq.session_question_id,
        sq.question_text,
+       sq.image_url,
        sq.options_snapshot AS options,
        sq.correct_option_key,
        sq.time_limit,
@@ -494,7 +495,7 @@ function announceScore(
     totalScore: number;
   },
 ) {
-  io.to(`room:${socket.data.roomCode}`).emit("score-updated", {
+  io.to(`host:${socket.data.roomCode}`).emit("score-updated", {
     sessionPlayerId: player.sessionPlayerId,
     room_player_id: player.roomPlayerId,
     playerName: player.playerName,

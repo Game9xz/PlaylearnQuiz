@@ -17,7 +17,7 @@ import { pool } from "../config/database";
 //   server -> "answer-result"    { isCorrect, damage, combo, totalScore, wait_ms }
 //   client -> "boss-status"      ขอ HP บอส (ครูหรือผู้เล่น)
 //   server -> "boss-updated"     { hp, max_hp } ทุกคนในห้อง
-//   server -> "score-updated"    ทุกคนในห้อง (totalScore = ดาเมจรวม)
+//   server -> "score-updated"    เฉพาะครู (totalScore = ดาเมจรวม)
 //   server -> "game-finished"    มี boss: { hp, max_hp, defeated }
 
 const DAMAGE = 100;
@@ -157,6 +157,7 @@ async function getTurnQuestion(client: PoolClient, eventId: string) {
     `SELECT
        sq.session_question_id,
        sq.question_text,
+       sq.image_url,
        sq.options_snapshot AS options,
        sq.correct_option_key,
        sq.time_limit,
@@ -424,7 +425,7 @@ export async function handleCoopAnswer(
 
   if (result.damage === 0) return;
 
-  io.to(`room:${roomCode}`).emit("score-updated", {
+  io.to(`host:${roomCode}`).emit("score-updated", {
     sessionPlayerId: result.sessionPlayerId,
     room_player_id: roomPlayerId,
     playerName,

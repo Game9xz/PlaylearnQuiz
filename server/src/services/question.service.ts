@@ -1,4 +1,5 @@
 import { pool } from "../config/database";
+import { removeImagesIfUnused } from "../images/image.storage";
 
 interface CreateQuestionInput {
   questionText: string;
@@ -47,6 +48,7 @@ export async function createQuestion(
         question_id,
         set_id,
         question_text,
+        image_url,
         time_limit,
         points,
         created_at`,
@@ -129,6 +131,7 @@ export async function getAllQuestions(setId: string, userId: string) {
         q.question_id,
         q.set_id,
         q.question_text,
+        q.image_url,
         q.time_limit,
         q.points,
         q.created_at,
@@ -182,6 +185,7 @@ export async function getQuestionById(
         q.question_id,
         q.set_id,
         q.question_text,
+        q.image_url,
         q.time_limit,
         q.points,
         q.created_at,
@@ -306,6 +310,7 @@ export async function updateQuestion(
           q.question_id,
           q.set_id,
           q.question_text,
+          q.image_url,
           q.time_limit,
           q.points,
           q.created_at,
@@ -391,14 +396,16 @@ export async function deleteQuestion(
     );
 
     // 4. ลบ Question
-    await client.query(
+    const deleted = await client.query(
       `DELETE FROM questions
        WHERE question_id = $1
-       AND set_id = $2`,
+       AND set_id = $2
+       RETURNING image_url`,
       [questionId, setId],
     );
 
     await client.query("COMMIT");
+    await removeImagesIfUnused(deleted.rows.map((row) => row.image_url));
 
     return { status: "SUCCESS" };
   } catch (error) {

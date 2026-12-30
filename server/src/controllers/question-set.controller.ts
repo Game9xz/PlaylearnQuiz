@@ -6,6 +6,13 @@ import { getAllQuestionSets } from "../services/question-set.service";
 import { getQuestionSetById } from "../services/question-set.service";
 import { updateQuestionSet } from "../services/question-set.service";
 import { deleteQuestionSet } from "../services/question-set.service";
+import {
+  searchPublicQuestionSets,
+  copyQuestionSet,
+  addFavoriteSet,
+  removeFavoriteSet,
+  getFavoriteSets,
+} from "../services/question-set.service";
 
 // Validation Schema
 const createQuestionSetSchema = z.object({
@@ -273,5 +280,129 @@ export async function deleteQuestionSetController(
     return res.status(500).json({
       message: "Internal server error",
     });
+  }
+}
+
+const publicSearchSchema = z.object({
+  q: z.string().trim().max(100).default(""),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+});
+
+export async function searchPublicQuestionSetsController(
+  req: AuthRequest,
+  res: Response,
+) {
+  try {
+    const validation = publicSearchSchema.safeParse(req.query);
+
+    if (!validation.success) {
+      return res.status(400).json({
+        message: "Invalid input",
+        errors: validation.error.issues,
+      });
+    }
+
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const { q, page } = validation.data;
+    const result = await searchPublicQuestionSets(userId, q, page);
+
+    return res.status(200).json({ page, ...result });
+  } catch (error) {
+    console.error("Search public question sets error:", error);
+
+    return res.status(500).json({ message: "Internal server error" });
+  }
+}
+
+export async function copyQuestionSetController(
+  req: AuthRequest,
+  res: Response,
+) {
+  try {
+    const setId = req.params.id;
+
+    if (typeof setId !== "string" || !/^[1-9]\d*$/.test(setId)) {
+      return res.status(400).json({ message: "Invalid question set ID" });
+    }
+
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const questionSet = await copyQuestionSet(setId, userId);
+
+    if (!questionSet) {
+      return res.status(404).json({ message: "Question set not found" });
+    }
+
+    return res.status(201).json({
+      message: "Question set copied successfully",
+      questionSet,
+    });
+  } catch (error) {
+    console.error("Copy question set error:", error);
+
+    return res.status(500).json({ message: "Internal server error" });
+  }
+}
+
+export async function getFavoriteSetsController(
+  req: AuthRequest,
+  res: Response,
+) {
+  try {
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const questionSets = await getFavoriteSets(userId);
+
+    return res.status(200).json({ total: questionSets.length, questionSets });
+  } catch (error) {
+    console.error("Get favorite sets error:", error);
+
+    return res.status(500).json({ message: "Internal server error" });
+  }
+}
+
+// PUT = เพิ่ม, DELETE = เอาออก ทำซ้ำได้ผลเท่าเดิม
+export async function setFavoriteController(req: AuthRequest, res: Response) {
+  try {
+    const setId = req.params.id;
+
+    if (typeof setId !== "string" || !/^[1-9]\d*$/.test(setId)) {
+      return res.status(400).json({ message: "Invalid question set ID" });
+    }
+
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const isFavorite = req.method === "PUT";
+
+    if (isFavorite) {
+      if (!(await addFavoriteSet(userId, setId))) {
+        return res.status(404).json({ message: "Question set not found" });
+      }
+    } else {
+      await removeFavoriteSet(userId, setId);
+    }
+
+    return res.status(200).json({ set_id: setId, is_favorite: isFavorite });
+  } catch (error) {
+    console.error("Set favorite error:", error);
+
+    return res.status(500).json({ message: "Internal server error" });
   }
 }

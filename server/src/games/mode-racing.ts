@@ -13,7 +13,7 @@ import { pool } from "../config/database";
 //   server -> "racing-done"            ตอบครบทุกข้อแล้ว
 //   client -> "submit-answer"          { sessionQuestionId, selectedOptionKey }
 //   server -> "answer-result"          เฉพาะคนตอบ (ไม่ส่งเฉลย)
-//   server -> "score-updated"          ทุกคนในห้อง (totalScore = ระยะทาง)
+//   server -> "score-updated"          เฉพาะครู (totalScore = ระยะทาง)
 //   server -> "game-finished"          เมื่อทุกคนตอบครบ หรือครูกดจบเกม
 
 const METERS_PER_CORRECT_ANSWER = 1;
@@ -96,6 +96,7 @@ async function getLatestServed(
     `SELECT
        sq.session_question_id,
        sq.question_text,
+       sq.image_url,
        sq.options_snapshot AS options,
        sq.correct_option_key,
        sq.time_limit,
@@ -220,6 +221,7 @@ export async function getRacingQuestion(roomId: string, roomPlayerId: string) {
       question: {
         session_question_id: current.session_question_id,
         question_text: current.question_text,
+        image_url: current.image_url,
         options: current.options,
         time_limit: current.time_limit,
         remaining_ms: current.remaining_ms,
@@ -415,7 +417,7 @@ export async function handleRacingAnswer(
     finished: result.finished,
   });
 
-  io.to(`room:${roomCode}`).emit("score-updated", {
+  io.to(`host:${roomCode}`).emit("score-updated", {
     sessionPlayerId: result.sessionPlayerId,
     room_player_id: roomPlayerId,
     playerName,

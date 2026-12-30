@@ -577,6 +577,7 @@ export async function getRoomQuestions(
     `SELECT
        q.question_id,
        q.question_text,
+       q.image_url,
        q.time_limit,
        q.points,
        COALESCE(
@@ -597,6 +598,7 @@ export async function getRoomQuestions(
      GROUP BY
        q.question_id,
        q.question_text,
+       q.image_url,
        q.time_limit,
        q.points
      ORDER BY q.question_id ASC`,
@@ -652,6 +654,7 @@ export async function startGameSession(
       `SELECT
          q.question_id,
          q.question_text,
+         q.image_url,
          q.time_limit,
          q.points,
          COALESCE(
@@ -674,6 +677,7 @@ export async function startGameSession(
        GROUP BY
          q.question_id,
          q.question_text,
+         q.image_url,
          q.time_limit,
          q.points
        ORDER BY q.question_id ASC`,
@@ -764,16 +768,18 @@ export async function startGameSession(
            session_id,
            question_order,
            question_text,
+           image_url,
            options_snapshot,
            correct_option_key,
            time_limit,
            points
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           session.session_id,
           i + 1,
           question.question_text,
+          question.image_url,
           JSON.stringify(question.options_snapshot),
           question.correct_option_key,
           question.time_limit,
@@ -841,6 +847,7 @@ export async function getSessionQuestions(roomCode: string, hostId: string) {
        session_question_id,
        question_order,
        question_text,
+       image_url,
        options_snapshot AS options,
        points,
        time_limit,

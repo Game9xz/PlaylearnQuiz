@@ -49,6 +49,7 @@ export async function resumePlayerInGame(roomId: string, roomPlayerId: string) {
          sq.session_id,
          sq.question_order,
          sq.question_text,
+         sq.image_url,
          sq.options_snapshot AS options,
          sq.points,
          sq.time_limit,

@@ -194,6 +194,7 @@ export async function getQuestionSet(setId: string) {
     `SELECT
        q.question_id,
        q.question_text,
+       q.image_url,
        q.time_limit,
        COALESCE(
          json_agg(
