@@ -332,6 +332,7 @@ export function submitGoldAnswer(data: {
     await updateTurn(client, turn.event_id, {
       stage: isCorrect ? "chest" : "done",
       correct: isCorrect,
+      selected: data.selectedOptionKey,
     });
 
     return {

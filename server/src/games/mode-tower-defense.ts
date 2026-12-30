@@ -336,6 +336,22 @@ export function submitTowerAnswer(data: {
     const isCorrect = data.selectedOptionKey === question.correct_option_key;
     const coinsEarned = isCorrect ? COINS_PER_CORRECT : 0;
 
+    // สถานะเก็บแค่ยอดรวม จึงบันทึกคำตอบแยกไว้ใช้ในรายงาน
+    await client.query(
+      `INSERT INTO game_events
+       (session_id, session_player_id, event_type, event_data)
+       VALUES ($1, $2, 'td_answer', $3)`,
+      [
+        game.sessionId,
+        game.sessionPlayerId,
+        JSON.stringify({
+          session_question_id: state.session_question_id,
+          selected: data.selectedOptionKey,
+          correct: isCorrect,
+        }),
+      ],
+    );
+
     state.coins += coinsEarned;
     closeQuestion(state);
     await save(client, game.eventId, state);
