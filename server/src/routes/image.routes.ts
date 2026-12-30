@@ -1,7 +1,7 @@
 import express, { NextFunction, Response, Router } from "express";
 import { authenticateToken, AuthRequest } from "../middlewares/auth.middleware";
-import { setQuestionImage } from "./image.service";
-import { removeImagesIfUnused, saveImage } from "./image.storage";
+import { setQuestionImage } from "../services/image.service";
+import { removeImagesIfUnused, saveImage } from "../images/image.storage";
 
 // PUT    body = ตัวไฟล์รูปตรงๆ (Content-Type: image/jpeg | image/png | image/webp) ไม่เกิน 2 MB
 // DELETE เอารูปออก

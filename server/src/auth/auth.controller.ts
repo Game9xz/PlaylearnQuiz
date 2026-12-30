@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
 import { z } from "zod";
-import { registerUser } from "../services/auth.service";
+import { registerUser } from "./auth.service";
 import jwt from "jsonwebtoken";
-import { loginUser } from "../services/auth.service";
-import { getUserById } from "../services/auth.service";
+import { loginUser } from "./auth.service";
+import { getUserById } from "./auth.service";
 import { AuthRequest } from "../middlewares/auth.middleware";
 
 const registerSchema = z.object({

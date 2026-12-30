@@ -1,7 +1,7 @@
 import { Response } from "express";
 import { AuthRequest } from "../middlewares/auth.middleware";
-import { getGameHistory, getGameReport } from "./export.service";
-import { buildWorkbook } from "./excel";
+import { getGameHistory, getGameReport } from "../services/export.service";
+import { buildWorkbook } from "../export/excel";
 
 export async function getGameHistoryController(
   req: AuthRequest,
@@ -41,7 +41,9 @@ export async function exportGameController(req: AuthRequest, res: Response) {
     }
 
     if (result.status === "NO_GAME") {
-      return res.status(404).json({ message: "No game was played in this room" });
+      return res
+        .status(404)
+        .json({ message: "No game was played in this room" });
     }
 
     const buffer = await buildWorkbook(result.report).xlsx.writeBuffer();

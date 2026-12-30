@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { register, login, getMe } from "../controllers/auth.controller";
+import { register, login, getMe } from "../auth/auth.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import { loginLimiter, registerLimiter } from "../config/security";
 const router = Router();

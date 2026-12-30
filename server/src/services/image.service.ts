@@ -1,5 +1,5 @@
 import { pool } from "../config/database";
-import { removeImagesIfUnused } from "./image.storage";
+import { removeImagesIfUnused } from "../images/image.storage";
 
 // ตั้งหรือล้างรูปของคำถาม (เฉพาะเจ้าของชุด) คืน false ถ้าไม่พบคำถาม
 export async function setQuestionImage(
