@@ -142,6 +142,25 @@ async function finishGame(roomId: string, roomCode: string) {
   });
 }
 
+// จบข้อ (classic): ครูได้อันดับทุกคน นักเรียนได้แค่เฉลยกับคะแนนและอันดับของตัวเอง
+async function announceQuestionEnded(
+  io: Server,
+  roomCode: string,
+  summary: NonNullable<Awaited<ReturnType<typeof getQuestionResult>>>,
+) {
+  io.to(`host:${roomCode}`).emit("question-ended", summary);
+
+  const { leaderboard, ...result } = summary;
+  const rows = new Map(
+    leaderboard.map((row) => [String(row.room_player_id), row]),
+  );
+
+  for (const player of await io.in(`room:${roomCode}`).fetchSockets()) {
+    const id = player.data.roomPlayerId;
+    if (id) player.emit("question-ended", { ...result, me: rows.get(String(id)) });
+  }
+}
+
 // ตรวจจาก Database ทุกวินาที เวลาเกมจึงยังถูกต้องแม้ Server restart ระหว่างเกม
 let checkingTimedGames = false;
 
@@ -389,6 +408,8 @@ io.on("connection", (socket) => {
       const room = result.rows[0];
 
       socket.join(`room:${room.room_code}`);
+      // ห้องย่อยเฉพาะครู สำหรับข้อความที่ผู้เล่นไม่ต้องรับ
+      socket.join(`host:${room.room_code}`);
 
       socket.data.roomId = room.room_id;
       socket.data.roomCode = room.room_code;
@@ -514,7 +535,8 @@ io.on("connection", (socket) => {
       }
 
       // แจ้งทุกคนในห้องว่าคำถามเริ่มแล้ว
-      const questionRoom = `room:${socket.data.roomCode}`;
+      const roomCode: string = socket.data.roomCode;
+      const questionRoom = `room:${roomCode}`;
       io.to(questionRoom).emit("question-started", result.question);
 
       // ปิดคำถามเมื่อหมดเวลา (เผื่อ 500ms ให้คำตอบที่ส่งทันเวลาบันทึกเสร็จ)
@@ -524,7 +546,7 @@ io.on("connection", (socket) => {
             const summary = await getQuestionResult(sessionQuestionId);
 
             if (summary) {
-              io.to(questionRoom).emit("question-ended", summary);
+              await announceQuestionEnded(io, roomCode, summary);
             }
           } catch (error) {
             console.error("End question error:", error);
@@ -671,8 +693,8 @@ io.on("connection", (socket) => {
         totalScore,
       });
 
-      // 8. Broadcast คะแนนล่าสุดให้ผู้เล่นในห้อง
-      io.to(`room:${socket.data.roomCode}`).emit("score-updated", {
+      // 8. ส่งคะแนนล่าสุดให้ครู (นักเรียนเห็นอันดับทุกคนตอนจบเกมเท่านั้น)
+      io.to(`host:${socket.data.roomCode}`).emit("score-updated", {
         sessionPlayerId: player.session_player_id,
         room_player_id: roomPlayerId, // ใช้จับคู่กับรายชื่อผู้เล่น
         playerName: player.player_name,

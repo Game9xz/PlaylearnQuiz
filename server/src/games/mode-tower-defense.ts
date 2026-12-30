@@ -21,7 +21,7 @@ import { pool } from "../config/database";
 //   server -> "td-bought"        สถานะหลังซื้อ
 //   client -> "td-wave"          ปล่อยระลอกถัดไป
 //   server -> "td-wave-result"   { wave_number, enemy_power, damage, ... }
-//   server -> "score-updated"    ทุกคนในห้อง (totalScore = เลือดฐาน)
+//   server -> "score-updated"    เฉพาะครู (totalScore = เลือดฐาน)
 //   server -> "game-finished"    leaderboard มี waves_survived
 
 export const TOTAL_WAVES = 10;
@@ -216,6 +216,7 @@ async function getQuestion(client: PoolClient, state: State) {
     `SELECT
        session_question_id,
        question_text,
+       image_url,
        options_snapshot AS options,
        correct_option_key,
        time_limit,
@@ -588,7 +589,7 @@ export function registerTowerDefenseHandlers(
 
     socket.emit("td-wave-result", result.data);
 
-    io.to(`room:${roomCode}`).emit("score-updated", {
+    io.to(`host:${roomCode}`).emit("score-updated", {
       sessionPlayerId: result.sessionPlayerId,
       room_player_id: roomPlayerId,
       playerName,
