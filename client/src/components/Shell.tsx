@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 
@@ -10,6 +11,7 @@ interface ShellProps {
 
 export default function Shell({ title, children }: ShellProps) {
   const [newsOpen, setNewsOpen] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!newsOpen) return
@@ -42,6 +44,38 @@ export default function Shell({ title, children }: ShellProps) {
                 ×
               </button>
             </header>
+            <div className="news-drawer-content">
+              <article className="news-welcome-card">
+                <div className="news-welcome-art">
+                  <span className="news-welcome-sparkle" aria-hidden="true">✨</span>
+                  <img src="/game-art/fox.svg" alt="มาสคอตสุนัขจิ้งจอกของ PlayLearn" />
+                  <span className="news-welcome-sparkle second" aria-hidden="true">⭐</span>
+                </div>
+                <span className="news-welcome-tag">เริ่มต้นใช้งานครั้งแรก</span>
+                <h3>ยินดีต้อนรับสู่ PlayLearn!</h3>
+                <p>
+                  เว็บนี้ผมลองสร้างขึ้นมาให้ทุกคนได้ทดลองใช้ เป็นพื้นที่เล่นเกมตอบคำถามและเรียนรู้ไปด้วยกันครับ
+                </p>
+                <div className="news-welcome-steps">
+                  <span>เลือกชุดคำถาม</span>
+                  <span aria-hidden="true">→</span>
+                  <span>เริ่มเล่นเกม</span>
+                </div>
+                <button
+                  className="news-welcome-cta"
+                  type="button"
+                  onClick={() => {
+                    setNewsOpen(false)
+                    navigate('/dashboard')
+                  }}
+                >
+                  ลองเริ่มเล่นกันเลย <span aria-hidden="true">→</span>
+                </button>
+                <p className="news-welcome-note">
+                  เว็บนี้เป็นโปรเจกต์ที่ผมกำลังลองพัฒนาอยู่ ถ้ามีข้อเสนอแนะติดต่อได้ที่ Settings → Support
+                </p>
+              </article>
+            </div>
           </aside>
         </div>
       )}

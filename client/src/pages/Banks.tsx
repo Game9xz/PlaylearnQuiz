@@ -3,16 +3,26 @@ import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
-import { MOCK_BANKS } from '../data/mockData'
+import { deleteQuestionBank, getQuestionBanks, saveQuestionBank } from '../utils/questionBanks'
+import { getSelectedBlookId } from '../utils/blooks'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
+import type { GameHostSettings, QuestionBank } from '../types'
 
 const MORE_MENU = [
   { key: 'solo', label: 'Solo', icon: '👤' },
   { key: 'copy', label: 'Copy', icon: '📋' },
   { key: 'merge', label: 'Merge', icon: '🔀' },
   { key: 'share', label: 'Share', icon: '↗️' },
-]
+] as const
+
+type MenuKey = (typeof MORE_MENU)[number]['key']
+
+type Dialog =
+  | { type: 'share'; bank: QuestionBank }
+  | { type: 'merge'; bank: QuestionBank }
+  | { type: 'delete'; bank: QuestionBank }
+  | null
 
 function timeAgo(timestamp?: number): string {
   if (!timestamp) return 'Edited recently'
@@ -32,10 +42,15 @@ export default function Banks() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const [banks, setBanks] = useState<QuestionBank[]>(getQuestionBanks)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [mergeTargetId, setMergeTargetId] = useState('')
   const [favoriteIds, setFavoriteIds] = useState<string[]>(getFavoriteBankIds)
   const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => addFavoriteChangeListener(() => setFavoriteIds(getFavoriteBankIds())), [])
+
+  const refreshBanks = () => setBanks(getQuestionBanks())
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -49,7 +64,107 @@ export default function Banks() {
     }
   }, [openMenuId])
 
-  const myBanks = MOCK_BANKS.filter((b) => b.author === user?.name || user?.role === 'teacher')
+  const myBanks = banks.filter((b) => b.author === user?.name || user?.role === 'teacher')
+
+  const playSolo = (bank: QuestionBank) => {
+    if (bank.questions.length === 0) {
+      toast('ชุดคำถามนี้ยังไม่มีคำถาม')
+      return
+    }
+    const name = user?.name ?? 'Player'
+    const chosenBlook = user ? getSelectedBlookId(user.id) : ''
+    const settings: GameHostSettings = {
+      questionCount: bank.questions.length,
+      matchType: 'solo',
+      questionOrder: 'random',
+      allowLateJoining: false,
+      useRandomNames: false,
+      mutePlayerSounds: true,
+      allowStudentAccounts: true,
+      chosenBlook,
+    }
+    navigate('/game', {
+      state: {
+        code: 'SOLO',
+        bank,
+        mode: 'classic',
+        hostName: name,
+        isHost: true,
+        playerName: name,
+        players: [{ id: `host_${name}`, name, avatar: chosenBlook || '👑' }],
+        startedAt: new Date().toISOString(),
+        settings,
+      },
+    })
+  }
+
+  const copyBank = (bank: QuestionBank) => {
+    const copy: QuestionBank = {
+      ...bank,
+      id: crypto.randomUUID(),
+      title: `${bank.title} (สำเนา)`,
+      author: user?.name ?? bank.author,
+      plays: 0,
+      editedAt: Date.now(),
+      verified: false,
+    }
+    saveQuestionBank(copy)
+    refreshBanks()
+    toast(`คัดลอก "${bank.title}" แล้ว`)
+  }
+
+  const mergeBanks = () => {
+    if (dialog?.type !== 'merge') return
+    const target = banks.find((b) => b.id === mergeTargetId)
+    if (!target) {
+      toast('กรุณาเลือกชุดคำถามที่จะรวม')
+      return
+    }
+    const merged: QuestionBank = {
+      ...dialog.bank,
+      id: crypto.randomUUID(),
+      title: `${dialog.bank.title} + ${target.title}`,
+      author: user?.name ?? dialog.bank.author,
+      questions: [...dialog.bank.questions, ...target.questions],
+      plays: 0,
+      editedAt: Date.now(),
+      verified: false,
+    }
+    saveQuestionBank(merged)
+    refreshBanks()
+    toast('รวมชุดคำถามแล้ว')
+    setDialog(null)
+  }
+
+  const shareLink = (bank: QuestionBank) => `${window.location.origin}/banks/${bank.id}`
+
+  const copyShareLink = async (bank: QuestionBank) => {
+    const link = shareLink(bank)
+    try {
+      await navigator.clipboard.writeText(link)
+      toast('คัดลอกลิงก์แล้ว')
+    } catch {
+      toast(link)
+    }
+  }
+
+  const confirmDelete = () => {
+    if (dialog?.type !== 'delete') return
+    deleteQuestionBank(dialog.bank.id)
+    refreshBanks()
+    toast(`ลบ "${dialog.bank.title}" แล้ว`)
+    setDialog(null)
+  }
+
+  const handleMenuAction = (key: MenuKey, bank: QuestionBank) => {
+    setOpenMenuId(null)
+    if (key === 'solo') playSolo(bank)
+    else if (key === 'copy') copyBank(bank)
+    else if (key === 'merge') {
+      setMergeTargetId('')
+      setDialog({ type: 'merge', bank })
+    } else if (key === 'share') setDialog({ type: 'share', bank })
+  }
 
   return (
     <Shell title="ชุดคำถามของฉัน">
@@ -95,7 +210,7 @@ export default function Banks() {
                 </button>
                 <button
                   className="set-action-btn"
-                  onClick={() => toast('ลบชุดคำถาม? (จำลอง)')}
+                  onClick={() => setDialog({ type: 'delete', bank })}
                   title="ลบ"
                 >
                   🗑️
@@ -115,10 +230,7 @@ export default function Banks() {
                         <button
                           key={item.key}
                           className="set-more-item"
-                          onClick={() => {
-                            toast(`${item.label} (จำลอง)`)
-                            setOpenMenuId(null)
-                          }}
+                          onClick={() => handleMenuAction(item.key, bank)}
                         >
                           <span className="set-more-icon">{item.icon}</span>
                           {item.label}
@@ -144,6 +256,91 @@ export default function Banks() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {dialog && (
+        <div className="host-blooks-backdrop" onMouseDown={() => setDialog(null)}>
+          <section
+            className="host-blooks-dialog"
+            role="dialog"
+            aria-modal="true"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            {dialog.type === 'share' && (
+              <>
+                <div className="row-between">
+                  <h2>แชร์ชุดคำถาม</h2>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                </div>
+                <p className="muted">{dialog.bank.title}</p>
+                <div className="set-share-link">
+                  <input readOnly value={shareLink(dialog.bank)} onFocus={(e) => e.target.select()} />
+                  <Button variant="cyan" size="sm" onClick={() => copyShareLink(dialog.bank)}>
+                    📋 คัดลอก
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {dialog.type === 'merge' && (
+              <>
+                <div className="row-between">
+                  <h2>รวมชุดคำถาม</h2>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                </div>
+                <p className="muted">
+                  รวม "{dialog.bank.title}" ({dialog.bank.questions.length} ข้อ) กับชุดคำถามที่เลือก
+                </p>
+                <div className="set-merge-list">
+                  {banks.filter((b) => b.id !== dialog.bank.id).length === 0 ? (
+                    <p className="muted">ไม่มีชุดคำถามอื่นให้รวม</p>
+                  ) : (
+                    banks
+                      .filter((b) => b.id !== dialog.bank.id)
+                      .map((b) => (
+                        <label key={b.id} className={mergeTargetId === b.id ? 'chosen' : ''}>
+                          <input
+                            type="radio"
+                            name="merge-target"
+                            checked={mergeTargetId === b.id}
+                            onChange={() => setMergeTargetId(b.id)}
+                          />
+                          <span>
+                            <strong>{b.title}</strong>
+                            <small>{b.questions.length} ข้อ</small>
+                          </span>
+                        </label>
+                      ))
+                  )}
+                </div>
+                <Button
+                  variant="cyan"
+                  block
+                  disabled={!mergeTargetId}
+                  onClick={mergeBanks}
+                >
+                  รวมชุดคำถาม
+                </Button>
+              </>
+            )}
+
+            {dialog.type === 'delete' && (
+              <>
+                <div className="row-between">
+                  <h2>ยืนยันการลบ</h2>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                </div>
+                <p className="muted">
+                  ต้องการลบ "{dialog.bank.title}" ใช่หรือไม่? การลบไม่สามารถย้อนกลับได้
+                </p>
+                <div className="set-dialog-actions">
+                  <Button variant="light" block onClick={() => setDialog(null)}>ยกเลิก</Button>
+                  <Button variant="pink" block onClick={confirmDelete}>🗑️ ลบ</Button>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
     </Shell>
