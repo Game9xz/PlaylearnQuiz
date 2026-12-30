@@ -19,6 +19,16 @@ import {
   handleGoldAnswer,
   registerGoldQuestHandlers,
 } from "./games/mode-gold-quest";
+import {
+  findEndedCoopGames,
+  handleCoopAnswer,
+  registerCoopBossHandlers,
+} from "./games/mode-coop-boss";
+import {
+  findEndedTowerGames,
+  handleTowerAnswer,
+  registerTowerDefenseHandlers,
+} from "./games/mode-tower-defense";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
 import { getAccountAccess } from "./services/account.service";
@@ -106,7 +116,8 @@ function withPlayerLock(playerId: string, task: () => Promise<void>) {
   return next;
 }
 
-// จบเกมอัตโนมัติ (racing เมื่อทุกคนตอบครบ, gold_quest เมื่อหมดเวลา)
+// จบเกมอัตโนมัติ (racing เมื่อทุกคนตอบครบ, gold_quest เมื่อหมดเวลา, coop_boss เมื่อบอสตายหรือหมดเวลา,
+// tower_defense เมื่อทุกคนเล่นจบหรือหมดเวลา)
 async function finishGame(roomId: string, roomCode: string) {
   const room = await pool.query(
     `SELECT host_id FROM rooms WHERE room_id = $1`,
@@ -127,24 +138,31 @@ async function finishGame(roomId: string, roomCode: string) {
   io.to(`room:${roomCode}`).emit("game-finished", {
     room_code: roomCode,
     leaderboard: result.leaderboard,
+    boss: result.boss,
   });
 }
 
 // ตรวจจาก Database ทุกวินาที เวลาเกมจึงยังถูกต้องแม้ Server restart ระหว่างเกม
-let checkingGoldGames = false;
+let checkingTimedGames = false;
 
-async function finishExpiredGoldGames() {
-  if (checkingGoldGames) return;
-  checkingGoldGames = true;
+async function finishEndedTimedGames() {
+  if (checkingTimedGames) return;
+  checkingTimedGames = true;
 
   try {
-    for (const room of await findExpiredGoldGames()) {
+    const rooms = [
+      ...(await findExpiredGoldGames()),
+      ...(await findEndedCoopGames()),
+      ...(await findEndedTowerGames()),
+    ];
+
+    for (const room of rooms) {
       await finishGame(room.room_id, room.room_code);
     }
   } catch (error) {
-    console.error("Finish gold quest error:", error);
+    console.error("Finish timed game error:", error);
   } finally {
-    checkingGoldGames = false;
+    checkingTimedGames = false;
   }
 }
 
@@ -287,6 +305,13 @@ io.on("connection", (socket) => {
         players: playersResult.rows,
       });
 
+      // ต่อเข้ามาระหว่างเกม: เพิ่มเข้าเกมให้เสร็จก่อนส่ง room-joined
+      // ไม่อย่างนั้นผู้เล่นที่ขอคำถามทันทีจะได้ NO_ACTIVE_GAME
+      const resumed = await resumePlayerInGame(
+        socket.data.roomId,
+        socket.data.roomPlayerId,
+      );
+
       // ส่งข้อมูลกลับไปยังผู้เล่นที่เพิ่งเข้ามา
       socket.emit("room-joined", {
         message: "Joined room successfully",
@@ -312,12 +337,7 @@ io.on("connection", (socket) => {
         });
       }
 
-      // ต่อเข้ามาระหว่างเกม: ให้เล่นต่อได้ และส่งคำถามที่ยังเปิดอยู่ให้เฉพาะคนนี้
-      const resumed = await resumePlayerInGame(
-        socket.data.roomId,
-        socket.data.roomPlayerId,
-      );
-
+      // ส่งคำถามที่ยังเปิดอยู่ให้เฉพาะคนนี้
       if (resumed?.openQuestion) {
         socket.emit("question-started", resumed.openQuestion);
       }
@@ -445,15 +465,19 @@ io.on("connection", (socket) => {
         return;
       }
 
-      // racing และ gold_quest ผู้เล่นเดินเกมเอง ครูไม่ต้องเปิดคำถาม
+      // racing, gold_quest, coop_boss และ tower_defense ผู้เล่นเดินเกมเอง ครูไม่ต้องเปิดคำถาม
       const mode = permissionResult.rows[0].game_mode;
 
-      if (mode === "racing" || mode === "gold_quest") {
+      const selfPacedNames: Record<string, string> = {
+        racing: "Racing",
+        gold_quest: "Gold quest",
+        coop_boss: "Coop boss",
+        tower_defense: "Tower defense",
+      };
+
+      if (selfPacedNames[mode]) {
         socket.emit("start-question-error", {
-          message:
-            mode === "racing"
-              ? "Racing mode does not use start-question"
-              : "Gold quest mode does not use start-question",
+          message: `${selfPacedNames[mode]} mode does not use start-question`,
         });
         return;
       }
@@ -569,6 +593,24 @@ io.on("connection", (socket) => {
         return;
       }
 
+      if (socket.data.gameMode === "coop_boss") {
+        await handleCoopAnswer(
+          io,
+          socket,
+          { sessionQuestionId, selectedOptionKey },
+          () => finishGame(roomId, socket.data.roomCode),
+        );
+        return;
+      }
+
+      if (socket.data.gameMode === "tower_defense") {
+        await handleTowerAnswer(socket, {
+          sessionQuestionId,
+          selectedOptionKey,
+        });
+        return;
+      }
+
       // 3. ค้นหา Session Player จากผู้เล่นที่ Join Socket อยู่จริง
       const playerResult = await pool.query(
         `SELECT
@@ -650,6 +692,8 @@ io.on("connection", (socket) => {
   });
 
   registerGoldQuestHandlers(io, socket);
+  registerCoopBossHandlers(io, socket);
+  registerTowerDefenseHandlers(io, socket, finishGame);
 
   // โหมด racing: ผู้เล่นขอคำถามของตัวเอง
   socket.on("racing-next", async () => {
@@ -769,7 +813,7 @@ async function startServer() {
         console.error("Reset connection status error:", error);
       }
 
-      setInterval(finishExpiredGoldGames, 1000);
+      setInterval(finishEndedTimedGames, 1000);
 
       console.log(`🚀 PlayLearn API running on http://localhost:${PORT}`);
       console.log("🔌 Socket.IO server is ready!");

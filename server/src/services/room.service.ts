@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomInt } from "crypto";
 import { pool } from "../config/database";
 import { BASE_POINTS } from "../games/mode-classic";
 import { saveRacingRanks } from "../games/mode-racing";
+import { getBoss } from "../games/mode-coop-boss";
+import { saveTowerRanks } from "../games/mode-tower-defense";
 
 export type GameMode =
   | "classic"
@@ -328,8 +330,13 @@ export async function updateRoomStatus(
     // บันทึกอันดับสุดท้าย (คะแนนเท่ากันได้อันดับเดียวกัน)
     const sessionId = activeSessionResult.rows[0].session_id;
 
+    // tower_defense: จำนวนระลอกที่รอดของแต่ละคน ส่งไปกับ leaderboard
+    let wavesSurvived: Map<string, number> | undefined;
+
     if (roomResult.rows[0].game_mode === "racing") {
       await saveRacingRanks(client, sessionId);
+    } else if (roomResult.rows[0].game_mode === "tower_defense") {
+      wavesSurvived = await saveTowerRanks(client, sessionId);
     } else {
       await client.query(
         `UPDATE session_players sp
@@ -361,6 +368,12 @@ export async function updateRoomStatus(
       [sessionId],
     );
 
+    // ผลแพ้ชนะ: อ่านหลัง Lock Session จึงไม่มีคำตอบค้างอยู่
+    const boss =
+      roomResult.rows[0].game_mode === "coop_boss"
+        ? await getBoss(client, sessionId)
+        : undefined;
+
     // 5. จบห้อง
     const result = await client.query(
       `UPDATE rooms
@@ -380,7 +393,13 @@ export async function updateRoomStatus(
     return {
       status: "SUCCESS",
       room: result.rows[0],
-      leaderboard: leaderboardResult.rows,
+      leaderboard: wavesSurvived
+        ? leaderboardResult.rows.map((row) => ({
+            ...row,
+            waves_survived: wavesSurvived.get(String(row.session_player_id)),
+          }))
+        : leaderboardResult.rows,
+      boss,
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -723,8 +742,13 @@ export async function startGameSession(
     }
 
     // โหมดที่ครูเปิดคำถามทีละข้อ: สุ่มลำดับครั้งเดียวต่อเกม ทุกคนเห็นข้อเดียวกัน
-    // โหมด racing และ gold_quest สุ่มแยกรายคนตอนส่งคำถาม จึงไม่สุ่มตรงนี้
-    const selfPaced = ["racing", "gold_quest"].includes(room.game_mode);
+    // โหมด racing, gold_quest, coop_boss และ tower_defense สุ่มแยกรายคนตอนส่งคำถาม จึงไม่สุ่มตรงนี้
+    const selfPaced = [
+      "racing",
+      "gold_quest",
+      "coop_boss",
+      "tower_defense",
+    ].includes(room.game_mode);
 
     if (room.shuffle_questions && !selfPaced) {
       shuffleInPlace(questionsResult.rows);

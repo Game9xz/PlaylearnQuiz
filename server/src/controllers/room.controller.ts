@@ -33,7 +33,7 @@ const createRoomSchema = z.object({
   // สุ่มลำดับข้อหรือไม่ (ใช้ได้ทุกโหมด)
   shuffle_questions: z.boolean().default(false),
 
-  // เวลาเกม (นาที) ใช้กับโหมด gold_quest
+  // เวลาเกม (นาที) ใช้กับโหมด gold_quest, coop_boss และ tower_defense
   game_minutes: z.number().int().min(1).max(30).default(7),
 });
 
@@ -306,6 +306,7 @@ export async function updateRoomStatusController(
     req.app.get("io")?.to(`room:${roomCode}`).emit("game-finished", {
       room_code: roomCode,
       leaderboard: result.leaderboard,
+      boss: result.boss,
     });
 
     return res.status(200).json({

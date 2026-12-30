@@ -97,6 +97,7 @@ async function disconnectTeacher(
       io.to(`room:${roomCode}`).emit("game-finished", {
         room_code: roomCode,
         leaderboard: result.leaderboard,
+        boss: result.boss,
       });
     }
   }
@@ -335,6 +336,7 @@ export async function closeRoomController(req: AuthRequest, res: Response) {
         io?.to(`room:${roomCode}`).emit("game-finished", {
           room_code: roomCode,
           leaderboard: result.leaderboard,
+          boss: result.boss,
         });
       } else if (result.status !== "NO_ACTIVE_SESSION") {
         return res.status(409).json({ message: "Room is already finished" });
