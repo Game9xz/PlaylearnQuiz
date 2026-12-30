@@ -14,6 +14,11 @@ import {
 import { resumePlayerInGame } from "./services/session-question.service";
 import { updateRoomStatus } from "./services/room.service";
 import { handleRacingAnswer, handleRacingNext } from "./games/mode-racing";
+import {
+  findExpiredGoldGames,
+  handleGoldAnswer,
+  registerGoldQuestHandlers,
+} from "./games/mode-gold-quest";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
 
@@ -92,7 +97,7 @@ function withPlayerLock(playerId: string, task: () => Promise<void>) {
   return next;
 }
 
-// จบเกมอัตโนมัติ (โหมด racing เมื่อทุกคนตอบครบ)
+// จบเกมอัตโนมัติ (racing เมื่อทุกคนตอบครบ, gold_quest เมื่อหมดเวลา)
 async function finishGame(roomId: string, roomCode: string) {
   const room = await pool.query(
     `SELECT host_id FROM rooms WHERE room_id = $1`,
@@ -114,6 +119,24 @@ async function finishGame(roomId: string, roomCode: string) {
     room_code: roomCode,
     leaderboard: result.leaderboard,
   });
+}
+
+// ตรวจจาก Database ทุกวินาที เวลาเกมจึงยังถูกต้องแม้ Server restart ระหว่างเกม
+let checkingGoldGames = false;
+
+async function finishExpiredGoldGames() {
+  if (checkingGoldGames) return;
+  checkingGoldGames = true;
+
+  try {
+    for (const room of await findExpiredGoldGames()) {
+      await finishGame(room.room_id, room.room_code);
+    }
+  } catch (error) {
+    console.error("Finish gold quest error:", error);
+  } finally {
+    checkingGoldGames = false;
+  }
 }
 
 // เมื่อมี Client เชื่อมต่อ
@@ -401,10 +424,15 @@ io.on("connection", (socket) => {
         return;
       }
 
-      // โหมด racing ผู้เล่นเดินเกมเอง ครูไม่ต้องเปิดคำถาม
-      if (permissionResult.rows[0].game_mode === "racing") {
+      // racing และ gold_quest ผู้เล่นเดินเกมเอง ครูไม่ต้องเปิดคำถาม
+      const mode = permissionResult.rows[0].game_mode;
+
+      if (mode === "racing" || mode === "gold_quest") {
         socket.emit("start-question-error", {
-          message: "Racing mode does not use start-question",
+          message:
+            mode === "racing"
+              ? "Racing mode does not use start-question"
+              : "Gold quest mode does not use start-question",
         });
         return;
       }
@@ -512,6 +540,14 @@ io.on("connection", (socket) => {
         return;
       }
 
+      if (socket.data.gameMode === "gold_quest") {
+        await handleGoldAnswer(socket, {
+          sessionQuestionId,
+          selectedOptionKey,
+        });
+        return;
+      }
+
       // 3. ค้นหา Session Player จากผู้เล่นที่ Join Socket อยู่จริง
       const playerResult = await pool.query(
         `SELECT
@@ -591,6 +627,8 @@ io.on("connection", (socket) => {
       });
     }
   });
+
+  registerGoldQuestHandlers(io, socket);
 
   // โหมด racing: ผู้เล่นขอคำถามของตัวเอง
   socket.on("racing-next", async () => {
@@ -703,6 +741,8 @@ async function startServer() {
       } catch (error) {
         console.error("Reset connection status error:", error);
       }
+
+      setInterval(finishExpiredGoldGames, 1000);
 
       console.log(`🚀 PlayLearn API running on http://localhost:${PORT}`);
       console.log("🔌 Socket.IO server is ready!");

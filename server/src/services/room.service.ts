@@ -15,6 +15,7 @@ export interface CreateRoomInput {
   setId: string;
   gameMode: GameMode;
   shuffleQuestions: boolean;
+  gameMinutes: number;
 }
 
 type StartGameSessionResult =
@@ -62,9 +63,10 @@ export async function createRoom(data: CreateRoomInput) {
           room_code,
           game_mode,
           shuffle_questions,
+          game_minutes,
           status
         )
-        VALUES ($1, $2, $3, $4, $5, 'waiting')
+        VALUES ($1, $2, $3, $4, $5, $6, 'waiting')
         RETURNING
           room_id,
           host_id,
@@ -72,6 +74,7 @@ export async function createRoom(data: CreateRoomInput) {
           room_code,
           game_mode,
           shuffle_questions,
+          game_minutes,
           status,
           created_at`,
         [
@@ -80,6 +83,7 @@ export async function createRoom(data: CreateRoomInput) {
           roomCode,
           data.gameMode,
           data.shuffleQuestions,
+          data.gameMinutes,
         ],
       );
 
@@ -109,6 +113,7 @@ export async function getRoomDetails(roomCode: string, hostId: string) {
         room_code,
         game_mode,
         shuffle_questions,
+        game_minutes,
         status,
         created_at
      FROM rooms
@@ -648,8 +653,10 @@ export async function startGameSession(
     }
 
     // โหมดที่ครูเปิดคำถามทีละข้อ: สุ่มลำดับครั้งเดียวต่อเกม ทุกคนเห็นข้อเดียวกัน
-    // โหมด racing สุ่มแยกรายคนตอนส่งคำถาม จึงไม่สุ่มตรงนี้
-    if (room.shuffle_questions && room.game_mode !== "racing") {
+    // โหมด racing และ gold_quest สุ่มแยกรายคนตอนส่งคำถาม จึงไม่สุ่มตรงนี้
+    const selfPaced = ["racing", "gold_quest"].includes(room.game_mode);
+
+    if (room.shuffle_questions && !selfPaced) {
       shuffleInPlace(questionsResult.rows);
     }
 

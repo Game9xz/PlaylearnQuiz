@@ -31,6 +31,9 @@ const createRoomSchema = z.object({
 
   // สุ่มลำดับข้อหรือไม่ (ใช้ได้ทุกโหมด)
   shuffle_questions: z.boolean().default(false),
+
+  // เวลาเกม (นาที) ใช้กับโหมด gold_quest
+  game_minutes: z.number().int().min(1).max(30).default(7),
 });
 
 const joinRoomSchema = z.object({
@@ -73,6 +76,7 @@ export async function createRoomController(req: AuthRequest, res: Response) {
       setId: validation.data.set_id,
       gameMode: validation.data.game_mode,
       shuffleQuestions: validation.data.shuffle_questions,
+      gameMinutes: validation.data.game_minutes,
     });
 
     // 4. ตรวจสอบ Question Set
