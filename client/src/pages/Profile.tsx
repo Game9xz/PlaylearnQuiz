@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
+import { getGameHistory } from '../utils/history'
 
 export default function Profile() {
   const { user, logout } = useAuth()
@@ -9,50 +10,83 @@ export default function Profile() {
 
   if (!user) return null
 
+  const joinedAt = user.joinedAt ? new Date(user.joinedAt) : null
+  const joinedLabel = joinedAt && !Number.isNaN(joinedAt.getTime())
+    ? joinedAt.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })
+    : 'ไม่ระบุ'
+  const playedGames = getGameHistory().filter((entry) =>
+    entry.players.some((player) => player.id === user.id || player.name === user.name),
+  )
+  const totals = playedGames.reduce((result, entry) => {
+    const player = entry.players.find((item) => item.id === user.id || item.name === user.name)
+    return {
+      correct: result.correct + (player?.correctAnswers ?? 0),
+      answered: result.answered + (player?.totalAnswered ?? 0),
+      score: result.score + (player?.score ?? 0),
+    }
+  }, { correct: 0, answered: 0, score: 0 })
+  const accuracy = totals.answered > 0 ? Math.round((totals.correct / totals.answered) * 100) : 0
+
   return (
     <Shell title="โปรไฟล์">
-      <div className="panel" style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center' }}>
-        <div style={{
-          width: 110, height: 110, margin: '0 auto 16px', borderRadius: 32,
-          display: 'grid', placeItems: 'center', fontSize: 56,
-          background: user.role === 'teacher' ? 'linear-gradient(180deg,#b294ff,var(--teacher))' : 'linear-gradient(180deg,#ffa57a,var(--student))',
-          border: '3px solid var(--line)',
-        }}>
-          {user.role === 'teacher' ? '👩‍🏫' : '🧑‍🎓'}
-        </div>
-        <h1 className="h1" style={{ marginBottom: 6 }}>{user.name}</h1>
-        <span className={`pill ${user.role}`}>
-          {user.role === 'teacher' ? '👩‍🏫 คุณครู' : '🧑‍🎓 นักเรียน'}
-        </span>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 20 }}>
-          <div className="panel" style={{ padding: 16, boxShadow: 'var(--shadow-sm)' }}>
-            <b style={{ display: 'block', color: 'var(--muted)', fontSize: 12 }}>Coins</b>
-            <span style={{ fontSize: 24, fontWeight: 900 }}>🪙 {user.coins}</span>
-          </div>
-          <div className="panel" style={{ padding: 16, boxShadow: 'var(--shadow-sm)' }}>
-            <b style={{ display: 'block', color: 'var(--muted)', fontSize: 12 }}>สถานะ</b>
-            <span style={{ fontSize: 24, fontWeight: 900 }}>✅ Active</span>
-          </div>
-        </div>
-
-        {(user.school || user.subject || user.studentId) && (
-          <p className="muted" style={{ marginTop: 16, lineHeight: 1.8 }}>
-            {user.role === 'teacher' ? (
-              <>
-                {user.subject && <><span className="pill">📚 {user.subject}</span>{' '}</>}
-                {user.school && <><span className="pill">🏫 {user.school}</span></>}
-              </>
-            ) : (
-              <>
-                {user.school && <><span className="pill">🏫 {user.school}</span>{' '}</>}
-                {user.studentId && <><span className="pill">🪪 รหัส {user.studentId}</span></>}
-              </>
+      <div className="profile-page">
+        <div className="profile-overview">
+          <section className="panel profile-identity-card">
+            <div className={`profile-avatar ${user.role}`}>
+              {user.role === 'teacher' ? '👩‍🏫' : '🧑‍🎓'}
+            </div>
+            <h1 className="h1">{user.name}</h1>
+            <span className={`pill ${user.role}`}>
+              {user.role === 'teacher' ? '👩‍🏫 คุณครู' : '🧑‍🎓 นักเรียน'}
+            </span>
+            {(user.school || user.subject || user.studentId) && (
+              <div className="profile-tags">
+                {user.subject && <span className="pill">📚 {user.subject}</span>}
+                {user.school && <span className="pill">🏫 {user.school}</span>}
+                {user.studentId && <span className="pill">🪪 รหัส {user.studentId}</span>}
+              </div>
             )}
-          </p>
-        )}
+          </section>
 
-        <div style={{ marginTop: 24 }}>
+          <section className="panel profile-account-card">
+            <h2 className="h2">👤 Profile</h2>
+            <dl className="profile-details-list">
+              <div><dt>Username</dt><dd>{user.name}</dd></div>
+              <div><dt>Email</dt><dd>{user.email || 'ไม่ระบุ'}</dd></div>
+              <div><dt>Dashboard Layout</dt><dd>{user.role === 'teacher' ? 'Teacher' : 'Student'}</dd></div>
+              <div><dt>Joined</dt><dd>{joinedLabel}</dd></div>
+            </dl>
+            <div className="profile-status-pills">
+              <span className="profile-active-status">✅ Active</span>
+              <span className="profile-coins-status">🪙 {user.coins.toLocaleString()} Coins</span>
+            </div>
+          </section>
+        </div>
+
+        <section className="profile-stat-grid" aria-label="สถิติการเล่น">
+          <article className="profile-stat-card">
+            <span className="profile-stat-icon">🎮</span>
+            <span className="profile-stat-label">เกมที่เล่นจบ</span>
+            <strong>{playedGames.length}</strong>
+          </article>
+          <article className="profile-stat-card">
+            <span className="profile-stat-icon">✅</span>
+            <span className="profile-stat-label">ตอบถูก</span>
+            <strong>{totals.correct}</strong>
+          </article>
+          <article className="profile-stat-card">
+            <span className="profile-stat-icon">🎯</span>
+            <span className="profile-stat-label">ความแม่นยำ</span>
+            <strong>{accuracy}%</strong>
+          </article>
+          <article className="profile-stat-card">
+            <span className="profile-stat-icon">⭐</span>
+            <span className="profile-stat-label">คะแนนสะสม</span>
+            <strong>{totals.score.toLocaleString()}</strong>
+          </article>
+        </section>
+
+        <div className="profile-logout">
           <Button variant="danger" block onClick={() => { logout(); navigate('/', { replace: true }) }}>
             🚪 ออกจากระบบ
           </Button>

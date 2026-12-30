@@ -5,6 +5,7 @@ export interface User {
   name: string
   role: Role
   email?: string
+  joinedAt?: string
   dateOfBirth?: string
   school?: string
   subject?: string
@@ -19,11 +20,15 @@ export interface Answer {
   correct: boolean
 }
 
+export type QuestionType = 'multiple-choice' | 'fill-blank'
+
 export interface Question {
   id: string
   text: string
+  image?: string
   answers: Answer[]
   timeLimit: number
+  type?: QuestionType
 }
 
 export interface QuestionBank {
@@ -39,13 +44,57 @@ export interface QuestionBank {
   editedAt?: number
 }
 
-export type GameMode = 'classic' | 'racing' | 'goldquest'
+export type GameMode = 'classic' | 'racing' | 'goldquest' | 'coop-boss-battle' | 'tower-defense'
+
+export interface GameHostSettings {
+  questionCount: number
+  matchType: 'solo' | 'teams'
+  questionOrder: 'random' | 'ordered'
+  allowLateJoining: boolean
+  useRandomNames: boolean
+  mutePlayerSounds: boolean
+  allowStudentAccounts: boolean
+  chosenBlook: string
+}
 
 export interface Player {
   id: string
   name: string
   avatar: string
   score: number
+}
+
+export interface PlayerAnswerHistory {
+  playerId: string
+  playerName: string
+  selectedAnswerId?: string
+  selectedAnswerText?: string
+  correct: boolean
+  timeTaken?: number
+  answeredAt: string
+}
+
+export interface QuestionHistorySnapshot {
+  id: string
+  text: string
+  timeLimit: number
+  answers: Answer[]
+}
+
+export interface PlayerHistory {
+  id: string
+  name: string
+  avatar: string
+  score: number
+  correctAnswers: number
+  totalAnswered: number
+  avgTime?: number
+}
+
+export interface QuestionAnswerHistory {
+  questionId: string
+  questionText: string
+  answers: PlayerAnswerHistory[]
 }
 
 /* ===== Homework / Assignments ===== */
@@ -55,6 +104,8 @@ export interface QuestionResult {
   questionId: string
   questionText: string
   correct: boolean
+  selectedAnswerId?: string
+  selectedAnswerText?: string
 }
 
 export interface HomeworkSubmission {

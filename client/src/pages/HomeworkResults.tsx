@@ -5,7 +5,7 @@ import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { getHomeworkById, deleteHomework } from '../utils/homework'
-import { MOCK_BANKS } from '../data/mockData'
+import { getQuestionBanks } from '../utils/questionBanks'
 import type { Homework } from '../types'
 
 function formatDateTime(ts: number): string {
@@ -117,7 +117,7 @@ export default function HomeworkResults() {
     )
   }
 
-  const bank = MOCK_BANKS.find((b) => b.id === hw.bankId)
+  const bank = getQuestionBanks().find((b) => b.id === hw.bankId)
   const totalCorrect = hw.submissions.reduce((acc, s) => acc + s.correctCount, 0)
   const totalIncorrect = hw.submissions.reduce((acc, s) => acc + (s.totalAnswered - s.correctCount), 0)
   const totalAnswers = totalCorrect + totalIncorrect

@@ -4,8 +4,9 @@ import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { getHomeworkByJoinCode, addSubmission } from '../utils/homework'
-import { MOCK_BANKS } from '../data/mockData'
+import { getQuestionBanks } from '../utils/questionBanks'
 import type { QuestionResult } from '../types'
+import { addGameHistory } from '../utils/history'
 
 export default function HomeworkPlay() {
   const { joinCode } = useParams()
@@ -13,7 +14,7 @@ export default function HomeworkPlay() {
   const { toast } = useToast()
 
   const hw = joinCode ? getHomeworkByJoinCode(joinCode) : undefined
-  const bank = hw ? MOCK_BANKS.find((b) => b.id === hw.bankId) : undefined
+  const bank = hw ? getQuestionBanks().find((b) => b.id === hw.bankId) : undefined
 
   const [step, setStep] = useState<'name' | 'play' | 'done'>('name')
   const [studentName, setStudentName] = useState('')
@@ -56,9 +57,15 @@ export default function HomeworkPlay() {
     setStep('play')
   }
 
-  const answerQuestion = (correct: boolean) => {
+  const answerQuestion = (correct: boolean, selectedAnswerId: string, selectedAnswerText: string) => {
     const q = bank.questions[currentQ]
-    const next: QuestionResult[] = [...results, { questionId: q.id, questionText: q.text, correct }]
+    const next: QuestionResult[] = [...results, {
+      questionId: q.id,
+      questionText: q.text,
+      correct,
+      selectedAnswerId,
+      selectedAnswerText,
+    }]
     setResults(next)
 
     const goalReached = hw.goalType === 'correct'
@@ -75,15 +82,56 @@ export default function HomeworkPlay() {
     const correctCount = finalResults.filter((r) => r.correct).length
     const startedAt = startTime ?? Date.now()
     const timePlayed = Math.round((Date.now() - startedAt) / 1000)
+    const endedAt = Date.now()
+    const playerId = `guest_${endedAt}`
+    const playerName = studentName.trim()
     addSubmission(hw!.id, {
-      studentId: `guest_${Date.now()}`,
-      studentName: studentName.trim(),
+      studentId: playerId,
+      studentName: playerName,
       startedAt,
-      completedAt: Date.now(),
+      completedAt: endedAt,
       correctCount,
       totalAnswered: finalResults.length,
       timePlayed,
       questionResults: finalResults,
+    })
+    addGameHistory({
+      title: hw.title,
+      mode: 'Homework',
+      code: hw.joinCode,
+      playerCount: 1,
+      bankId: hw.bankId,
+      bankTitle: hw.bankTitle,
+      hostName: 'ครู',
+      startedAt: new Date(startedAt).toISOString(),
+      endedAt: new Date(endedAt).toISOString(),
+      durationSeconds: timePlayed,
+      players: [{
+        id: playerId,
+        name: playerName,
+        avatar: '🙂',
+        score: correctCount,
+        correctAnswers: correctCount,
+        totalAnswered: finalResults.length,
+      }],
+      questions: bank.questions.map((question) => ({
+        id: question.id,
+        text: question.text,
+        timeLimit: question.timeLimit,
+        answers: question.answers,
+      })),
+      answerHistory: finalResults.map((result) => ({
+        questionId: result.questionId,
+        questionText: result.questionText,
+        answers: [{
+          playerId,
+          playerName,
+          selectedAnswerId: result.selectedAnswerId,
+          selectedAnswerText: result.selectedAnswerText,
+          correct: result.correct,
+          answeredAt: new Date(endedAt).toISOString(),
+        }],
+      })),
     })
     setStep('done')
   }
@@ -152,12 +200,13 @@ export default function HomeworkPlay() {
         </div>
         <div className="panel">
           <h2 className="h2" style={{ marginTop: 0 }}>{q.text}</h2>
+          {q.image && <img className="homework-question-image" src={q.image} alt="ภาพประกอบคำถาม" />}
           <div className="stack" style={{ gap: 10 }}>
             {q.answers.map((a) => (
               <button
                 key={a.id}
                 className="ans-chip"
-                onClick={() => answerQuestion(a.correct)}
+                onClick={() => answerQuestion(a.correct, a.id, a.text)}
                 style={{ justifyContent: 'flex-start', cursor: 'pointer' }}
               >
                 {a.text}

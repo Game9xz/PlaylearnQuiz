@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
-import { MOCK_BANKS } from '../data/mockData'
+import { getQuestionBanks } from '../utils/questionBanks'
 import type { QuestionBank } from '../types'
 import StudentHome from './StudentHome'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
@@ -37,7 +37,7 @@ export function Discover() {
   const refreshFavorites = useCallback(() => setFavoriteIds(getFavoriteBankIds()), [])
   useEffect(() => addFavoriteChangeListener(refreshFavorites), [refreshFavorites])
 
-  const filtered = MOCK_BANKS.filter((b) =>
+  const filtered = getQuestionBanks().filter((b) =>
     b.title.toLowerCase().includes(query.toLowerCase()),
   )
 

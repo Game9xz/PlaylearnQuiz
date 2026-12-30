@@ -19,7 +19,10 @@ import Assignments from './pages/Assignments'
 import History from './pages/History'
 import HomeworkResults from './pages/HomeworkResults'
 import HomeworkPlay from './pages/HomeworkPlay'
+import Game from './pages/Game'
 import Settings from './pages/Settings'
+import EditInfoAction from './pages/EditInfoAction'
+import LegalPage from './pages/LegalPage'
 import StudentHome from './pages/StudentHome'
 import Shell from './components/Shell'
 
@@ -77,6 +80,10 @@ export default function App() {
               element={<Protected><Lobby /></Protected>}
             />
             <Route
+              path="/game"
+              element={<Protected><Game /></Protected>}
+            />
+            <Route
               path="/profile"
               element={<Protected><Profile /></Protected>}
             />
@@ -99,6 +106,8 @@ export default function App() {
             />
             <Route path="/history" element={<Protected><History /></Protected>} />
             <Route path="/settings" element={<Protected><Settings /></Protected>} />
+            <Route path="/settings/edit-info/:action" element={<Protected><EditInfoAction /></Protected>} />
+            <Route path="/legal/:documentId" element={<Protected><LegalPage /></Protected>} />
             <Route path="/blooks" element={<Protected><StudentHome showDailyBonus={false} /></Protected>} />
             <Route
               path="/favorites"

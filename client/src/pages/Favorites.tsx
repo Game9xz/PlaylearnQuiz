@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { MOCK_BANKS } from '../data/mockData'
+import { getQuestionBanks } from '../utils/questionBanks'
 import { addFavoriteChangeListener, getFavoriteBankIds, removeFavoriteBank } from '../utils/favorites'
 import type { QuestionBank } from '../types'
 
@@ -36,7 +36,7 @@ export default function Favorites() {
   const favorites = useMemo(() => {
     const ids = new Set(favoriteIds)
     const normalizedQuery = query.trim().toLocaleLowerCase()
-    return MOCK_BANKS
+    return getQuestionBanks()
       .filter((bank) => ids.has(bank.id))
       .filter((bank) => `${bank.title} ${bank.author}`.toLocaleLowerCase().includes(normalizedQuery))
       .sort((a, b) => {

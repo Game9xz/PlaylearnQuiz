@@ -3,8 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useToast } from '../components/Toast'
-import { MOCK_BANKS } from '../data/mockData'
 import { useAuth } from '../context/AuthContext'
+import { getQuestionBanks } from '../utils/questionBanks'
 import { createHomework } from '../utils/homework'
 import type { GoalType } from '../types'
 
@@ -20,7 +20,7 @@ export default function AssignHomework() {
   const { toast } = useToast()
   const { user } = useAuth()
 
-  const bank = MOCK_BANKS.find((b) => b.id === bankId)
+  const bank = getQuestionBanks().find((b) => b.id === bankId)
 
   const [dueDate, setDueDate] = useState<string>(toDatetimeLocal(Date.now() + 24 * 60 * 60 * 1000))
   const [title, setTitle] = useState<string>(bank ? `${bank.title} HW` : 'Homework')

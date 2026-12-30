@@ -4,6 +4,8 @@ export const GAME_MODES: { id: GameMode; name: string; emoji: string; desc: stri
   { id: 'classic', name: 'Classic', emoji: '🎯', desc: 'ตอบเร็ว ได้แต้มเยอะ' },
   { id: 'racing', name: 'Racing', emoji: '🏎️', desc: 'แข่งรถไปเรื่อยๆ' },
   { id: 'goldquest', name: 'Gold Quest', emoji: '💰', desc: 'ล่าทองคำ' },
+  { id: 'coop-boss-battle', name: 'Co-op Boss Battle', emoji: '🐉', desc: 'ร่วมมือกันปราบบอส' },
+  { id: 'tower-defense', name: 'Tower Defense', emoji: '🏰', desc: 'ตอบคำถามเพื่อป้องกันฐาน' },
 ]
 
 export const MOCK_BANKS: QuestionBank[] = [
@@ -137,6 +139,184 @@ export const MOCK_BANKS: QuestionBank[] = [
     cover: 'linear-gradient(135deg,#00d2d3,#01a3a4)',
     editedAt: Date.now() - 18 * 24 * 60 * 60 * 1000,
     questions: [],
+  },
+  {
+    id: 'b7',
+    title: 'ความรู้รอบตัว 15 ข้อ',
+    description: 'คำถามความรู้ทั่วไปภาษาไทย เหมาะสำหรับทบทวนความรู้พื้นฐาน',
+    author: 'QA Teacher',
+    plays: 0,
+    isPublic: false,
+    verified: false,
+    cover: 'linear-gradient(135deg,#ffb347,#ff7043)',
+    editedAt: Date.now(),
+    questions: [
+      {
+        id: 'gk15-q01',
+        text: 'หนึ่งวันมีกี่ชั่วโมง?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q01-a1', text: '12 ชั่วโมง', correct: false },
+          { id: 'gk15-q01-a2', text: '18 ชั่วโมง', correct: false },
+          { id: 'gk15-q01-a3', text: '24 ชั่วโมง', correct: true },
+          { id: 'gk15-q01-a4', text: '30 ชั่วโมง', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q02',
+        text: 'ดวงอาทิตย์ขึ้นทางทิศใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q02-a1', text: 'ทิศเหนือ', correct: false },
+          { id: 'gk15-q02-a2', text: 'ทิศใต้', correct: false },
+          { id: 'gk15-q02-a3', text: 'ทิศตะวันตก', correct: false },
+          { id: 'gk15-q02-a4', text: 'ทิศตะวันออก', correct: true },
+        ],
+      },
+      {
+        id: 'gk15-q03',
+        text: '5 คูณ 9 ได้เท่าไร?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q03-a1', text: '40', correct: false },
+          { id: 'gk15-q03-a2', text: '45', correct: true },
+          { id: 'gk15-q03-a3', text: '50', correct: false },
+          { id: 'gk15-q03-a4', text: '54', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q04',
+        text: 'สูตรเคมี H₂O เป็นชื่อของสารใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q04-a1', text: 'น้ำ', correct: true },
+          { id: 'gk15-q04-a2', text: 'เกลือ', correct: false },
+          { id: 'gk15-q04-a3', text: 'ออกซิเจน', correct: false },
+          { id: 'gk15-q04-a4', text: 'น้ำตาล', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q05',
+        text: 'อวัยวะใดทำหน้าที่สูบฉีดเลือดไปทั่วร่างกาย?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q05-a1', text: 'ปอด', correct: false },
+          { id: 'gk15-q05-a2', text: 'กระเพาะอาหาร', correct: false },
+          { id: 'gk15-q05-a3', text: 'หัวใจ', correct: true },
+          { id: 'gk15-q05-a4', text: 'ไต', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q06',
+        text: 'หนึ่งสัปดาห์มีกี่วัน?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q06-a1', text: '5 วัน', correct: false },
+          { id: 'gk15-q06-a2', text: '6 วัน', correct: false },
+          { id: 'gk15-q06-a3', text: '7 วัน', correct: true },
+          { id: 'gk15-q06-a4', text: '8 วัน', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q07',
+        text: 'ประเทศไทยตั้งอยู่ในทวีปใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q07-a1', text: 'ทวีปเอเชีย', correct: true },
+          { id: 'gk15-q07-a2', text: 'ทวีปยุโรป', correct: false },
+          { id: 'gk15-q07-a3', text: 'ทวีปแอฟริกา', correct: false },
+          { id: 'gk15-q07-a4', text: 'ทวีปอเมริกาใต้', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q08',
+        text: 'รูปสามเหลี่ยมมีทั้งหมดกี่ด้าน?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q08-a1', text: '2 ด้าน', correct: false },
+          { id: 'gk15-q08-a2', text: '3 ด้าน', correct: true },
+          { id: 'gk15-q08-a3', text: '4 ด้าน', correct: false },
+          { id: 'gk15-q08-a4', text: '5 ด้าน', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q09',
+        text: 'โลกโคจรรอบสิ่งใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q09-a1', text: 'ดวงจันทร์', correct: false },
+          { id: 'gk15-q09-a2', text: 'ดาวอังคาร', correct: false },
+          { id: 'gk15-q09-a3', text: 'ดวงอาทิตย์', correct: true },
+          { id: 'gk15-q09-a4', text: 'ดาวศุกร์', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q10',
+        text: 'เครื่องมือใดใช้วัดอุณหภูมิ?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q10-a1', text: 'ไม้บรรทัด', correct: false },
+          { id: 'gk15-q10-a2', text: 'เทอร์มอมิเตอร์', correct: true },
+          { id: 'gk15-q10-a3', text: 'เข็มทิศ', correct: false },
+          { id: 'gk15-q10-a4', text: 'นาฬิกาจับเวลา', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q11',
+        text: '1 กิโลเมตรเท่ากับกี่เมตร?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q11-a1', text: '100 เมตร', correct: false },
+          { id: 'gk15-q11-a2', text: '500 เมตร', correct: false },
+          { id: 'gk15-q11-a3', text: '1,000 เมตร', correct: true },
+          { id: 'gk15-q11-a4', text: '10,000 เมตร', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q12',
+        text: 'สีใดเกิดจากการผสมสีน้ำเงินกับสีเหลือง?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q12-a1', text: 'สีส้ม', correct: false },
+          { id: 'gk15-q12-a2', text: 'สีเขียว', correct: true },
+          { id: 'gk15-q12-a3', text: 'สีม่วง', correct: false },
+          { id: 'gk15-q12-a4', text: 'สีชมพู', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q13',
+        text: 'สัตว์ชนิดใดเป็นสัตว์สะเทินน้ำสะเทินบก?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q13-a1', text: 'กบ', correct: true },
+          { id: 'gk15-q13-a2', text: 'ไก่', correct: false },
+          { id: 'gk15-q13-a3', text: 'แมว', correct: false },
+          { id: 'gk15-q13-a4', text: 'ม้า', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q14',
+        text: 'ประเทศไทยใช้สกุลเงินใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q14-a1', text: 'ดอลลาร์', correct: false },
+          { id: 'gk15-q14-a2', text: 'เยน', correct: false },
+          { id: 'gk15-q14-a3', text: 'บาท', correct: true },
+          { id: 'gk15-q14-a4', text: 'ยูโร', correct: false },
+        ],
+      },
+      {
+        id: 'gk15-q15',
+        text: 'รากของพืชมีหน้าที่สำคัญข้อใด?',
+        timeLimit: 20,
+        answers: [
+          { id: 'gk15-q15-a1', text: 'ดูดน้ำและแร่ธาตุจากดิน', correct: true },
+          { id: 'gk15-q15-a2', text: 'สร้างเมล็ด', correct: false },
+          { id: 'gk15-q15-a3', text: 'สร้างแสงแดด', correct: false },
+          { id: 'gk15-q15-a4', text: 'ผสมเกสร', correct: false },
+        ],
+      },
+    ],
   },
 ]
 
