@@ -11,7 +11,7 @@ import {
 } from "../services/question.service";
 
 // Validation Schema
-const createQuestionSchema = z
+export const createQuestionSchema = z
   .object({
     question_text: z.string().trim().min(1).max(2000),
 

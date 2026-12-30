@@ -1,12 +1,13 @@
 import express from "express";
 import cors from "cors";
-import authRoutes from "./routes/auth.routes";
+import authRoutes from "./auth/auth.routes";
 import questionSetRoutes from "./routes/question-set.routes";
 import questionRoutes from "./routes/question.routes";
 import roomRoutes from "./routes/room.routes";
 import adminRoutes from "./admin/admin.routes";
-import exportRoutes from "./export/export.routes";
-import imageRoutes from "./images/image.routes";
+import exportRoutes from "./routes/export.routes";
+import importRoutes from "./import/import.routes";
+import imageRoutes from "./routes/image.routes";
 import { UPLOAD_DIR } from "./images/image.storage";
 import { corsOrigin } from "./config/security";
 
@@ -22,6 +23,7 @@ app.use(express.json());
 
 // Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/question-sets", importRoutes);
 app.use("/api/question-sets", questionSetRoutes);
 app.use("/api/question-sets", questionRoutes);
 app.use("/api/question-sets", imageRoutes);

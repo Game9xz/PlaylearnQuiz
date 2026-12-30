@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getMe } from "../controllers/auth.controller";
+import { getMe } from "../auth/auth.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import { requireSuperAdmin } from "./admin.middleware";
 import {

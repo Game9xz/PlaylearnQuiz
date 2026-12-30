@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt, { JwtPayload } from "jsonwebtoken";
-import { getAccountAccess } from "../services/account.service";
+import { getAccountAccess } from "../auth/account.service";
 
 export interface AuthRequest extends Request {
   user?: {

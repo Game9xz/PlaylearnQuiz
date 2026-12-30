@@ -31,7 +31,7 @@ import {
 } from "./games/mode-tower-defense";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
-import { getAccountAccess } from "./services/account.service";
+import { getAccountAccess } from "./auth/account.service";
 import { seedSuperAdmin } from "./admin/seed-admin";
 
 const PORT = process.env.PORT || 5000;

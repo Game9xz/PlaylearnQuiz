@@ -3,7 +3,7 @@ import type {
   GameReport,
   ReportAnswer,
   ReportQuestion,
-} from "./export.service";
+} from "../services/export.service";
 
 // สร้างไฟล์ Excel 3 ชีต: Overview, Participant Summary, Answer Details
 // ข้อความทั้งหมดใส่เป็นค่าในช่อง ไม่ใช่สูตร ชื่อที่ขึ้นต้นด้วย = จึงไม่ถูกคำนวณ
@@ -237,9 +237,7 @@ function freezeAndFilter(
   lastRow: number,
   lastColumn: number,
 ) {
-  sheet.views = [
-    { state: "frozen", xSplit: frozenColumns, ySplit: headerRow },
-  ];
+  sheet.views = [{ state: "frozen", xSplit: frozenColumns, ySplit: headerRow }];
   sheet.autoFilter = {
     from: { row: headerRow, column: 1 },
     to: { row: Math.max(lastRow, headerRow), column: lastColumn },
@@ -280,8 +278,7 @@ export function buildWorkbook(report: GameReport) {
   const totalIncorrect = report.answers.length - totalCorrect;
   const totalUnattempted = report.questions.reduce(
     (sum, q) =>
-      sum +
-      unattempted(byQuestion.get(String(q.session_question_id)) ?? []),
+      sum + unattempted(byQuestion.get(String(q.session_question_id)) ?? []),
     0,
   );
   const overallAccuracy = ratio(report.answers);
