@@ -12,6 +12,8 @@ import {
   getQuestionResult,
 } from "./games/mode-classic";
 import { resumePlayerInGame } from "./services/session-question.service";
+import { updateRoomStatus } from "./services/room.service";
+import { handleRacingAnswer, handleRacingNext } from "./games/mode-racing";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
 
@@ -90,6 +92,30 @@ function withPlayerLock(playerId: string, task: () => Promise<void>) {
   return next;
 }
 
+// จบเกมอัตโนมัติ (โหมด racing เมื่อทุกคนตอบครบ)
+async function finishGame(roomId: string, roomCode: string) {
+  const room = await pool.query(
+    `SELECT host_id FROM rooms WHERE room_id = $1`,
+    [roomId],
+  );
+
+  const result = await updateRoomStatus(
+    roomCode,
+    String(room.rows[0]?.host_id),
+    "finished",
+  );
+
+  // ครูหรือคำขออื่นจบเกมไปก่อนแล้ว ไม่ต้องแจ้งซ้ำ
+  if (result.status !== "SUCCESS") {
+    return;
+  }
+
+  io.to(`room:${roomCode}`).emit("game-finished", {
+    room_code: roomCode,
+    leaderboard: result.leaderboard,
+  });
+}
+
 // เมื่อมี Client เชื่อมต่อ
 io.on("connection", (socket) => {
   console.log("Client connected:", socket.id);
@@ -140,6 +166,7 @@ io.on("connection", (socket) => {
      rp.room_id,
      r.room_code,
      r.status,
+     r.game_mode,
      rp.connection_status
    FROM room_players rp
    JOIN rooms r ON r.room_id = rp.room_id
@@ -178,6 +205,8 @@ io.on("connection", (socket) => {
       socket.data.roomId = String(player.room_id);
       socket.data.roomCode = roomCode;
       socket.data.sessionTokenHash = sessionTokenHash;
+      socket.data.gameMode = player.game_mode;
+      socket.data.playerName = player.player_name;
 
       await withPlayerLock(socket.data.roomPlayerId, async () => {
         // อัปเดตสถานะผู้เล่น
@@ -345,7 +374,7 @@ io.on("connection", (socket) => {
 
       // ตรวจสอบว่าเป็นเจ้าของห้อง และคำถามอยู่ในห้องนี้จริง
       const permissionResult = await pool.query(
-        `SELECT 1
+        `SELECT r.game_mode
    FROM rooms r
    JOIN game_sessions gs
      ON gs.room_id = r.room_id
@@ -368,6 +397,14 @@ io.on("connection", (socket) => {
       if (permissionResult.rows.length === 0) {
         socket.emit("start-question-error", {
           message: "Not authorized to start this question",
+        });
+        return;
+      }
+
+      // โหมด racing ผู้เล่นเดินเกมเอง ครูไม่ต้องเปิดคำถาม
+      if (permissionResult.rows[0].game_mode === "racing") {
+        socket.emit("start-question-error", {
+          message: "Racing mode does not use start-question",
         });
         return;
       }
@@ -465,6 +502,16 @@ io.on("connection", (socket) => {
         return;
       }
 
+      if (socket.data.gameMode === "racing") {
+        await handleRacingAnswer(
+          io,
+          socket,
+          { sessionQuestionId, selectedOptionKey },
+          () => finishGame(roomId, socket.data.roomCode),
+        );
+        return;
+      }
+
       // 3. ค้นหา Session Player จากผู้เล่นที่ Join Socket อยู่จริง
       const playerResult = await pool.query(
         `SELECT
@@ -538,6 +585,28 @@ io.on("connection", (socket) => {
       );
     } catch (error) {
       console.error("Submit Answer Error:", error);
+
+      socket.emit("answer-error", {
+        message: "Internal server error",
+      });
+    }
+  });
+
+  // โหมด racing: ผู้เล่นขอคำถามของตัวเอง
+  socket.on("racing-next", async () => {
+    try {
+      const { roomPlayerId, roomId, roomCode, gameMode } = socket.data;
+
+      if (!roomPlayerId || !roomId || gameMode !== "racing") {
+        socket.emit("answer-error", {
+          message: "You must join a racing room first",
+        });
+        return;
+      }
+
+      await handleRacingNext(socket, () => finishGame(roomId, roomCode));
+    } catch (error) {
+      console.error("Racing next error:", error);
 
       socket.emit("answer-error", {
         message: "Internal server error",

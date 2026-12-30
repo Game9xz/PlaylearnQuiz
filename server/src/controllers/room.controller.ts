@@ -28,6 +28,9 @@ const createRoomSchema = z.object({
     "coop_boss",
     "tower_defense",
   ]),
+
+  // สุ่มลำดับข้อหรือไม่ (ใช้ได้ทุกโหมด)
+  shuffle_questions: z.boolean().default(false),
 });
 
 const joinRoomSchema = z.object({
@@ -69,6 +72,7 @@ export async function createRoomController(req: AuthRequest, res: Response) {
       hostId,
       setId: validation.data.set_id,
       gameMode: validation.data.game_mode,
+      shuffleQuestions: validation.data.shuffle_questions,
     });
 
     // 4. ตรวจสอบ Question Set

@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes, randomInt } from "crypto";
 import { pool } from "../config/database";
 import { BASE_POINTS } from "../games/mode-classic";
+import { saveRacingRanks } from "../games/mode-racing";
 
 export type GameMode =
   | "classic"
@@ -13,6 +14,7 @@ export interface CreateRoomInput {
   hostId: string;
   setId: string;
   gameMode: GameMode;
+  shuffleQuestions: boolean;
 }
 
 type StartGameSessionResult =
@@ -59,18 +61,26 @@ export async function createRoom(data: CreateRoomInput) {
           set_id,
           room_code,
           game_mode,
+          shuffle_questions,
           status
         )
-        VALUES ($1, $2, $3, $4, 'waiting')
+        VALUES ($1, $2, $3, $4, $5, 'waiting')
         RETURNING
           room_id,
           host_id,
           set_id,
           room_code,
           game_mode,
+          shuffle_questions,
           status,
           created_at`,
-        [data.hostId, data.setId, roomCode, data.gameMode],
+        [
+          data.hostId,
+          data.setId,
+          roomCode,
+          data.gameMode,
+          data.shuffleQuestions,
+        ],
       );
 
       return {
@@ -98,6 +108,7 @@ export async function getRoomDetails(roomCode: string, hostId: string) {
         set_id,
         room_code,
         game_mode,
+        shuffle_questions,
         status,
         created_at
      FROM rooms
@@ -257,7 +268,7 @@ export async function updateRoomStatus(
 
     // 1. ตรวจสอบเจ้าของห้องและ Lock ห้อง
     const roomResult = await client.query(
-      `SELECT room_id, status
+      `SELECT room_id, status, game_mode
        FROM rooms
        WHERE room_code = $1
          AND host_id = $2
@@ -312,19 +323,23 @@ export async function updateRoomStatus(
     // บันทึกอันดับสุดท้าย (คะแนนเท่ากันได้อันดับเดียวกัน)
     const sessionId = activeSessionResult.rows[0].session_id;
 
-    await client.query(
-      `UPDATE session_players sp
-       SET final_rank = ranked.rank
-       FROM (
-         SELECT
-           session_player_id,
-           RANK() OVER (ORDER BY total_score DESC) AS rank
-         FROM session_players
-         WHERE session_id = $1
-       ) ranked
-       WHERE sp.session_player_id = ranked.session_player_id`,
-      [sessionId],
-    );
+    if (roomResult.rows[0].game_mode === "racing") {
+      await saveRacingRanks(client, sessionId);
+    } else {
+      await client.query(
+        `UPDATE session_players sp
+         SET final_rank = ranked.rank
+         FROM (
+           SELECT
+             session_player_id,
+             RANK() OVER (ORDER BY total_score DESC) AS rank
+           FROM session_players
+           WHERE session_id = $1
+         ) ranked
+         WHERE sp.session_player_id = ranked.session_player_id`,
+        [sessionId],
+      );
+    }
 
     const leaderboardResult = await client.query(
       `SELECT
@@ -501,6 +516,13 @@ export async function getRoomQuestions(
   };
 }
 
+function shuffleInPlace<T>(items: T[]) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+}
+
 export async function startGameSession(
   roomCode: string,
   hostId: string,
@@ -512,7 +534,7 @@ export async function startGameSession(
 
     // 1. ตรวจสอบห้องและล็อกแถว ป้องกันการเริ่มเกมซ้ำพร้อมกัน
     const roomResult = await client.query(
-      `SELECT room_id, set_id, status
+      `SELECT room_id, set_id, status, game_mode, shuffle_questions
        FROM rooms
        WHERE room_code = $1 AND host_id = $2
        FOR UPDATE`,
@@ -623,6 +645,12 @@ export async function startGameSession(
          VALUES ($1, $2, 0, NOW())`,
         [session.session_id, player.room_player_id],
       );
+    }
+
+    // โหมดที่ครูเปิดคำถามทีละข้อ: สุ่มลำดับครั้งเดียวต่อเกม ทุกคนเห็นข้อเดียวกัน
+    // โหมด racing สุ่มแยกรายคนตอนส่งคำถาม จึงไม่สุ่มตรงนี้
+    if (room.shuffle_questions && room.game_mode !== "racing") {
+      shuffleInPlace(questionsResult.rows);
     }
 
     // 7. Snapshot คำถามและเฉลยลง Session
