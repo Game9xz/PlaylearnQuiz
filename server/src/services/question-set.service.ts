@@ -37,6 +37,8 @@ export async function getAllQuestionSets(userId: string) {
             user_id,
             title,
             description,
+            is_public,
+            is_blocked,
             created_at,
             updated_at
          FROM question_sets
@@ -56,6 +58,7 @@ export async function getQuestionSetById(setId: string, userId: string) {
             title,
             description,
             is_public,
+            is_blocked,
             created_at,
             updated_at
          FROM question_sets
@@ -83,6 +86,7 @@ export async function updateQuestionSet(
             updated_at = NOW()
          WHERE set_id = $4
          AND user_id = $5
+         AND NOT (is_blocked AND $3)
          RETURNING
             set_id,
             user_id,
@@ -94,7 +98,19 @@ export async function updateQuestionSet(
     [title, description, isPublic, setId, userId],
   );
 
-  return result.rows[0] || null;
+  if (result.rows[0]) {
+    return result.rows[0];
+  }
+
+  // ไม่ถูกแก้เพราะถูก admin ถอดไว้ หรือเพราะไม่พบชุดคำถาม
+  const blocked = await pool.query(
+    `SELECT 1
+     FROM question_sets
+     WHERE set_id = $1 AND user_id = $2 AND is_blocked`,
+    [setId, userId],
+  );
+
+  return blocked.rows.length && isPublic ? ("BLOCKED" as const) : null;
 }
 
 export async function deleteQuestionSet(setId: string, userId: string) {

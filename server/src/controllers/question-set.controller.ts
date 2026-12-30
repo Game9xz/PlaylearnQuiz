@@ -197,6 +197,12 @@ export async function updateQuestionSetController(
       is_public,
     );
 
+    if (updatedQuestionSet === "BLOCKED") {
+      return res.status(403).json({
+        message: "This question set was removed from public by an admin",
+      });
+    }
+
     if (!updatedQuestionSet) {
       return res.status(404).json({
         message: "Question set not found",

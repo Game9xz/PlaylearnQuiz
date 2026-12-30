@@ -2,6 +2,17 @@ import { Router } from "express";
 import { getMe } from "../controllers/auth.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
 import { requireSuperAdmin } from "./admin.middleware";
+import {
+  closeRoomController,
+  listRoomsController,
+  getQuestionSetController,
+  getStatsController,
+  getTeacherController,
+  listQuestionSetsController,
+  listTeachersController,
+  setQuestionSetBlockedController,
+  setTeacherStatusController,
+} from "./admin.controller";
 
 const router = Router();
 
@@ -9,5 +20,22 @@ const router = Router();
 router.use(authenticateToken, requireSuperAdmin);
 
 router.get("/me", getMe);
+
+// ภาพรวมระบบ
+router.get("/stats", getStatsController);
+
+// จัดการครู
+router.get("/users", listTeachersController);
+router.get("/users/:userId", getTeacherController);
+router.patch("/users/:userId/status", setTeacherStatusController);
+
+// ดูแลชุดคำถาม
+router.get("/question-sets", listQuestionSetsController);
+router.get("/question-sets/:setId", getQuestionSetController);
+router.patch("/question-sets/:setId/block", setQuestionSetBlockedController);
+
+// ดูแลห้องเกม
+router.get("/rooms", listRoomsController);
+router.patch("/rooms/:roomCode/close", closeRoomController);
 
 export default router;
