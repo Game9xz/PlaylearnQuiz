@@ -320,12 +320,20 @@ export function submitCoopAnswer(data: {
        SET event_data = event_data || jsonb_build_object(
          'stage', 'done',
          'correct', $2::boolean,
+         'selected', $6::text,
          'damage', $3::int,
          'combo', $4::int,
          'wait_until', clock_timestamp() + ($5::int * INTERVAL '1 millisecond')
        )
        WHERE event_id = $1`,
-      [turn.event_id, isCorrect, damage, combo, waitMs],
+      [
+        turn.event_id,
+        isCorrect,
+        damage,
+        combo,
+        waitMs,
+        data.selectedOptionKey,
+      ],
     );
 
     if (damage > 0) {
