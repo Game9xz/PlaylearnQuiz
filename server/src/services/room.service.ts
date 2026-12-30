@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { pool } from "../config/database";
+import { BASE_POINTS } from "../games/mode-classic";
 
 export type GameMode =
   | "classic"
@@ -647,7 +648,7 @@ export async function startGameSession(
           JSON.stringify(question.options_snapshot),
           question.correct_option_key,
           question.time_limit,
-          question.points,
+          BASE_POINTS,
         ],
       );
     }

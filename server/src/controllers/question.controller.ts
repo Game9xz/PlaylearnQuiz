@@ -17,8 +17,6 @@ const createQuestionSchema = z
 
     time_limit: z.number().int().min(5).max(300),
 
-    points: z.number().int().min(1),
-
     options: z
       .array(
         z.object({
@@ -90,7 +88,6 @@ export async function createQuestionController(
     const result = await createQuestion(setId, userId, {
       questionText: validation.data.question_text,
       timeLimit: validation.data.time_limit,
-      points: validation.data.points,
       options: validation.data.options.map((option) => ({
         optionKey: option.option_key,
         optionText: option.option_text,
@@ -221,8 +218,6 @@ const updateQuestionSchema = z
 
     time_limit: z.number().int().min(5).max(300),
 
-    points: z.number().int().min(1),
-
     options: z
       .array(
         z.object({
@@ -297,7 +292,6 @@ export async function updateQuestionController(
     const data: UpdateQuestionInput = {
       questionText: validation.data.question_text,
       timeLimit: validation.data.time_limit,
-      points: validation.data.points,
       options: validation.data.options.map((option) => ({
         optionKey: option.option_key,
         optionText: option.option_text,
