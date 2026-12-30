@@ -15,6 +15,7 @@ import {
   startGameSession,
   getPlayerGameSession,
   getSessionQuestions,
+  kickPlayer,
 } from "../services/room.service";
 
 // Validation Schema
@@ -388,6 +389,90 @@ export async function leaveRoomController(req: AuthRequest, res: Response) {
     });
   } catch (error) {
     console.error("Leave Room Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+}
+
+export async function kickPlayerController(
+  req: AuthRequest,
+  res: Response,
+) {
+  const { roomCode, roomPlayerId } = req.params;
+
+  if (typeof roomCode !== "string" || !/^[A-Z0-9]{8}$/.test(roomCode)) {
+    return res.status(400).json({
+      message: "Invalid Room Code",
+    });
+  }
+
+  if (typeof roomPlayerId !== "string" || !/^[1-9]\d*$/.test(roomPlayerId)) {
+    return res.status(400).json({
+      message: "Invalid Player ID",
+    });
+  }
+
+  const hostId = req.user?.userId;
+
+  if (!hostId) {
+    return res.status(401).json({
+      message: "Unauthorized",
+    });
+  }
+
+  try {
+    const result = await kickPlayer(roomCode, hostId, roomPlayerId);
+
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "ROOM_NOT_WAITING") {
+      return res.status(409).json({
+        message: "Players can only be kicked while the room is waiting",
+      });
+    }
+
+    if (result.status === "PLAYER_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Player not found in this room",
+      });
+    }
+
+    const io = req.app.get("io");
+
+    if (io) {
+      const socketRoom = `room:${roomCode}`;
+      const sockets = await io.in(socketRoom).fetchSockets();
+
+      // แจ้งคนที่ถูกเตะแล้วตัดการเชื่อมต่อ (อาจเปิดหลายแท็บ)
+      for (const socket of sockets) {
+        if (socket.data.roomPlayerId !== roomPlayerId) continue;
+
+        socket.emit("kicked", { message: "You were removed by the host" });
+        socket.data.roomPlayerId = undefined;
+        socket.disconnect(true);
+      }
+
+      io.to(socketRoom).emit("player-kicked", {
+        room_player_id: result.player.room_player_id,
+        player_name: result.player.player_name,
+      });
+      io.to(socketRoom).emit("player-list-updated", {
+        players: result.players,
+      });
+    }
+
+    return res.status(200).json({
+      message: "Player removed successfully",
+      player: result.player,
+    });
+  } catch (error) {
+    console.error("Kick Player Error:", error);
 
     return res.status(500).json({
       message: "Internal server error",

@@ -2,9 +2,7 @@ node_modules/
 dist/
 .env
 *.log
-test-socket.ts
-test-socket1.ts
-test-host.ts
-generate-player-token.ts
 docs/
 tests/
+migrations/
+PROGRESS.md

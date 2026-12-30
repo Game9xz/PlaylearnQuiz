@@ -21,6 +21,8 @@ import {
 } from "./games/mode-gold-quest";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
+import { getAccountAccess } from "./services/account.service";
+import { seedSuperAdmin } from "./admin/seed-admin";
 
 const PORT = process.env.PORT || 5000;
 
@@ -38,7 +40,7 @@ const io = new Server(httpServer, {
 // ให้ Controller ของ REST ส่ง Event ได้ผ่าน req.app.get("io")
 app.set("io", io);
 
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
 
@@ -66,6 +68,13 @@ io.use((socket, next) => {
       (typeof decoded.userId !== "string" && typeof decoded.userId !== "number")
     ) {
       return next(new Error("Invalid token payload"));
+    }
+
+    // บัญชีที่ถูกระงับเชื่อมต่อในฐานะครูไม่ได้
+    const account = await getAccountAccess(String(decoded.userId));
+
+    if (!account?.is_active) {
+      return next(new Error("Account is suspended"));
     }
 
     // เก็บ User ID ของครู
@@ -233,7 +242,7 @@ io.on("connection", (socket) => {
 
       await withPlayerLock(socket.data.roomPlayerId, async () => {
         // อัปเดตสถานะผู้เล่น
-        await pool.query(
+        const updated = await pool.query(
           `UPDATE room_players
           SET connection_status = 'connected'
           WHERE room_player_id = $1
@@ -241,12 +250,24 @@ io.on("connection", (socket) => {
           [player.room_player_id, player.room_id],
         );
 
+        if (updated.rowCount === 0) {
+          socket.data.roomPlayerId = undefined;
+          return;
+        }
+
         if (socket.connected) {
           await socket.join(socketRoom);
         }
       });
 
       if (!socket.connected) {
+        return;
+      }
+
+      if (!socket.data.roomPlayerId) {
+        socket.emit("join-room-error", {
+          message: "Player not found or disconnected",
+        });
         return;
       }
       // ดึงรายชื่อผู้เล่นปัจจุบัน
@@ -727,6 +748,12 @@ async function startServer() {
     await pool.query("SELECT NOW()");
 
     console.log("PostgreSQL connected successfully!");
+
+    try {
+      await seedSuperAdmin();
+    } catch (error) {
+      console.error("Create super admin error:", error);
+    }
 
     // ใช้ httpServer.listen แทน app.listen
     httpServer.listen(PORT, async () => {
