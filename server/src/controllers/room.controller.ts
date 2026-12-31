@@ -81,6 +81,12 @@ export async function createRoomController(req: AuthRequest, res: Response) {
     });
 
     // 4. ตรวจสอบ Question Set
+    if (result.status === "SET_BLOCKED") {
+      return res.status(403).json({
+        message: "This question set was blocked by an admin",
+      });
+    }
+
     if (result.status === "SET_NOT_FOUND") {
       return res.status(404).json({
         message: "Question set not found or access denied",
@@ -556,6 +562,12 @@ export async function startGameSessionController(
     if (result.status === "ROOM_NOT_WAITING") {
       return res.status(409).json({
         message: "Room is not waiting",
+      });
+    }
+
+    if (result.status === "SET_BLOCKED") {
+      return res.status(403).json({
+        message: "This question set was blocked by an admin",
       });
     }
 

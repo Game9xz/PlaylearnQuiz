@@ -5,6 +5,7 @@ interface RegisterInput {
   username: string;
   email: string;
   password: string;
+  role: "teacher" | "student";
 }
 
 export async function registerUser(data: RegisterInput) {
@@ -13,10 +14,10 @@ export async function registerUser(data: RegisterInput) {
 
   // 2. Insert user into PostgreSQL
   const result = await pool.query(
-    `INSERT INTO users (username, email, password_hash)
-         VALUES ($1, $2, $3)
+    `INSERT INTO users (username, email, password_hash, role)
+         VALUES ($1, $2, $3, $4)
          RETURNING user_id, username, email, role, created_at`,
-    [data.username, data.email, hashedPassword],
+    [data.username, data.email, hashedPassword, data.role],
   );
 
   // 3. Return created user

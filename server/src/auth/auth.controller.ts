@@ -10,6 +10,8 @@ const registerSchema = z.object({
   username: z.string().min(3).max(50),
   email: z.string().email(),
   password: z.string().min(8),
+  // เลือกได้แค่นักเรียน ค่าอื่น (รวมถึง super_admin) ถือเป็นครู
+  role: z.unknown().optional().transform((role) => (role === "student" ? "student" as const : "teacher" as const)),
 });
 
 export async function register(req: Request, res: Response) {

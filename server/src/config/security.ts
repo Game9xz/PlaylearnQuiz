@@ -26,10 +26,24 @@ function limit(
   });
 }
 
-// นับเฉพาะครั้งที่ล้มเหลว ครูที่ login ถูกจึงไม่โดนจำกัด
-export const loginLimiter = limit(15, 10, { skipSuccessfulRequests: true });
+// นักเรียนทั้งห้องใช้ IP เดียวกัน จึงจำกัดรายอีเมลเป็นหลัก แล้วจำกัดราย IP อีกชั้น
+// นับเฉพาะครั้งที่ล้มเหลว คนที่ login ถูกจึงไม่โดนจำกัด
+export const loginLimiters = [
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    identifier: "login-account",
+    keyGenerator: (req) => String(req.body?.email ?? "").trim().toLowerCase(),
+    message: { message: "Too many requests, please try again later" },
+  }),
+  limit(15, 100, { skipSuccessfulRequests: true }),
+];
 
-export const registerLimiter = limit(60, 20);
+// เผื่อสมัครพร้อมกันทั้งห้องจาก IP เดียว
+export const registerLimiter = limit(60, 200);
 
 // นักเรียนทั้งห้องมักใช้ IP เดียวกัน จึงต้องเผื่อไว้สำหรับ 150 คน
 export const joinLimiter = limit(10, 600);

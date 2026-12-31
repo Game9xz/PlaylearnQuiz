@@ -24,6 +24,7 @@ type StartGameSessionResult =
   | { status: "ROOM_NOT_FOUND" }
   | { status: "ROOM_NOT_WAITING" }
   | { status: "NO_QUESTIONS" }
+  | { status: "SET_BLOCKED" }
   | { status: "NO_PLAYERS" }
   | { status: "INVALID_QUESTION_DATA" }
   | {
@@ -41,7 +42,7 @@ type StartGameSessionResult =
 export async function createRoom(data: CreateRoomInput) {
   // 1. ตรวจสอบว่า Teacher มีสิทธิ์ใช้ Question Set นี้
   const questionSet = await pool.query(
-    `SELECT set_id
+    `SELECT set_id, is_blocked
      FROM question_sets
      WHERE set_id = $1
        AND (user_id = $2 OR is_public = TRUE)`,
@@ -50,6 +51,11 @@ export async function createRoom(data: CreateRoomInput) {
 
   if (questionSet.rows.length === 0) {
     return { status: "SET_NOT_FOUND" };
+  }
+
+  // ชุดที่ admin ถอดใช้เปิดห้องไม่ได้ แม้เป็นเจ้าของ
+  if (questionSet.rows[0].is_blocked) {
+    return { status: "SET_BLOCKED" };
   }
 
   // 2. สร้าง Room Code และบันทึกห้อง
@@ -647,6 +653,17 @@ export async function startGameSession(
     if (room.status !== "waiting") {
       await client.query("ROLLBACK");
       return { status: "ROOM_NOT_WAITING" };
+    }
+
+    // ห้องที่เปิดไว้ก่อนชุดถูกถอดก็เริ่มเกมไม่ได้
+    const blockedResult = await client.query(
+      `SELECT 1 FROM question_sets WHERE set_id = $1 AND is_blocked`,
+      [room.set_id],
+    );
+
+    if (blockedResult.rows.length > 0) {
+      await client.query("ROLLBACK");
+      return { status: "SET_BLOCKED" };
     }
 
     // 2. ดึงคำถามและตัวเลือกจาก Question Set

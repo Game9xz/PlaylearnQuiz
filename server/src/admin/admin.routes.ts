@@ -12,6 +12,7 @@ import {
   listTeachersController,
   setQuestionSetBlockedController,
   setTeacherStatusController,
+  deleteUserController,
 } from "./admin.controller";
 
 const router = Router();
@@ -28,6 +29,7 @@ router.get("/stats", getStatsController);
 router.get("/users", listTeachersController);
 router.get("/users/:userId", getTeacherController);
 router.patch("/users/:userId/status", setTeacherStatusController);
+router.delete("/users/:userId", deleteUserController);
 
 // ดูแลชุดคำถาม
 router.get("/question-sets", listQuestionSetsController);

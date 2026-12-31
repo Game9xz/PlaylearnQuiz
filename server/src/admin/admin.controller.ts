@@ -15,6 +15,7 @@ import {
   markRoomFinished,
   setQuestionSetBlocked,
   setTeacherStatus,
+  deleteUser,
 } from "./admin.service";
 
 const listSchema = z.object({
@@ -163,6 +164,57 @@ export async function setTeacherStatusController(
     });
   } catch (error) {
     return serverError(res, "Set teacher status error:", error);
+  }
+}
+
+const deleteSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+const DELETE_ERRORS = {
+  NOT_FOUND: [404, "User not found"],
+  IS_ADMIN: [403, "Admin accounts cannot be deleted"],
+  GAME_IN_PROGRESS: [409, "User has a game in progress"],
+  SETS_IN_USE: [409, "User's question sets are used by other teachers' rooms"],
+} as const;
+
+export async function deleteUserController(req: AuthRequest, res: Response) {
+  const { userId } = req.params;
+
+  if (!isId(userId)) {
+    return res.status(400).json({ message: "Invalid user ID" });
+  }
+
+  const body = deleteSchema.safeParse(req.body ?? {});
+
+  if (!body.success) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: body.error.flatten(),
+    });
+  }
+
+  try {
+    const result = await deleteUser({
+      adminId: req.user!.userId,
+      userId,
+      reason: body.data.reason ?? null,
+    });
+
+    if (result.status !== "SUCCESS") {
+      const [status, message] = DELETE_ERRORS[result.status];
+      return res.status(status).json({ message });
+    }
+
+    const io = req.app.get("io");
+
+    if (io) {
+      await disconnectTeacher(io, userId, [], result.closedRooms);
+    }
+
+    return res.status(200).json({ message: "User deleted" });
+  } catch (error) {
+    return serverError(res, "Delete user error:", error);
   }
 }
 

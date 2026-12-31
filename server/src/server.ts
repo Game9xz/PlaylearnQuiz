@@ -87,8 +87,10 @@ io.use(async (socket, next) => {
       return next(new Error("Account is suspended"));
     }
 
-    // เก็บ User ID ของครู
-    socket.data.userId = String(decoded.userId);
+    // เก็บ User ID ของครู (บัญชีนักเรียนเป็นได้แค่ผู้เล่น)
+    if (account.role !== "student") {
+      socket.data.userId = String(decoded.userId);
+    }
 
     next();
   } catch {
