@@ -4,12 +4,16 @@ import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import CoopBossScene from '../game/scenes/CoopBossScene'
 import LiveStage, { useCountdown } from './LiveStage'
 import BossBar from './BossBar'
+import QuestionPage from './QuestionPage'
 import { bossSceneState, toAlly, type Boss } from './boss'
 import { formatClock } from './clock'
 import { REVEAL_MS } from './reveal'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
+/** ตอบถูก: อ่านผลบนหน้าคำถาม แล้วสลับไปดูบอสโดนตี */
+const CORRECT_MS = 800
+const SCENE_MS = 1400
 /** เผื่อให้ server นับว่าหมดเวลาหรือหมดช่วงรอแล้วจริง */
 const MARGIN_MS = 300
 
@@ -28,6 +32,7 @@ type View =
   | { name: 'loading' }
   | { name: 'question'; question: CoopQuestion; durationMs: number }
   | { name: 'wait'; durationMs: number }
+  | { name: 'hit' }
 
 interface Props {
   socket: Socket
@@ -51,7 +56,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
   const shot = useRef(0)
   const timer = useRef<number>()
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
-  const viewLeft = useCountdown(view.name === 'loading' ? 0 : view.durationMs, view)
+  const viewLeft = useCountdown('durationMs' in view ? view.durationMs : 0, view)
 
   // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
   const requestNext = useCallback(() => {
@@ -93,7 +98,10 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
         setHit({ shot: shot.current, damage: result.damage })
         const bonus = result.damage > 100 ? `คอมโบ x${result.combo}! ` : ''
         setFeedback({ correct: true, text: `${bonus}ตีบอส ${result.damage}!` })
-        later(FEEDBACK_MS)
+        later(CORRECT_MS, () => {
+          setView({ name: 'hit' })
+          later(SCENE_MS)
+        })
       } else {
         setFeedback({ correct: false, text: 'ยังไม่ถูก' })
         const wait = (ms: number) => {
@@ -160,17 +168,29 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
     clock ? `⌛ ${formatClock(gameLeft)}` : '',
   ].filter(Boolean).join(' · ')
 
+  // ตอนมีคำถามแสดงหน้าตอบเต็มหน้า ตอบเสร็จจึงสลับไปฉากเกม
+  if (view.name === 'question') {
+    return (
+      <QuestionPage
+        question={view.question}
+        timeLeft={viewLeft}
+        status={status}
+        chips={boss ? [`🐉 บอส ${boss.hp.toLocaleString()} / ${boss.max_hp.toLocaleString()}`] : []}
+        selected={selected}
+        correct={correct}
+        feedback={feedback}
+        onAnswer={!selected && viewLeft > 0 ? answer : undefined}
+      />
+    )
+  }
+
   return (
     <LiveStage
       modeName="Coop Boss"
       scene={<CoopBossScene state={bossSceneState([toAlly(session.roomPlayerId, session.name, true)], hit)} />}
-      question={view.name === 'question' ? view.question : undefined}
-      timeLeft={viewLeft}
+      timeLeft={0}
       status={status}
-      selected={selected}
-      correct={correct}
       feedback={feedback}
-      onAnswer={!selected && viewLeft > 0 ? answer : undefined}
     >
       {view.name === 'loading' && (
         <div className="clear-layer">

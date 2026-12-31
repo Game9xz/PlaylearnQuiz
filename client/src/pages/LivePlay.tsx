@@ -5,6 +5,8 @@ import Button from '../components/Button'
 import { createSocket } from '../api/socket'
 import type { LiveQuestion, PlayerSession, Standing } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
+import QuestionPage from '../live/QuestionPage'
+import { REVEAL_MS } from '../live/reveal'
 import Leaderboard from '../live/Leaderboard'
 import RacePlay from '../live/RacePlay'
 import GoldPlay from '../live/GoldPlay'
@@ -44,6 +46,9 @@ export default function LivePlay() {
   const [correct, setCorrect] = useState<string>()
   // ข้อปัจจุบันปิดแล้ว (เฉลยอาจไม่ถูกส่งมาถ้าครูปิดไว้)
   const [ended, setEnded] = useState(false)
+  /** ข้อปิดและดูผลครบเวลาแล้ว สลับไปฉากเกมระหว่างรอข้อถัดไป */
+  const [resting, setResting] = useState(false)
+  const restTimer = useRef<number>()
   const [me, setMe] = useState<Standing>()
   const [score, setScore] = useState(0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
@@ -92,6 +97,8 @@ export default function LivePlay() {
       setSelected(undefined)
       setCorrect(undefined)
       setEnded(false)
+      window.clearTimeout(restTimer.current)
+      setResting(false)
       setFeedback(null)
       setAlreadyAnswered(Boolean(question.already_answered))
       setCurrent({ question, durationMs: question.remaining_ms ?? question.time_limit * 1000 })
@@ -107,6 +114,8 @@ export default function LivePlay() {
     socket.on('question-ended', (result: { correct_option_key?: string; me?: Standing }) => {
       setCorrect(result.correct_option_key)
       setEnded(true)
+      window.clearTimeout(restTimer.current)
+      restTimer.current = window.setTimeout(() => setResting(true), REVEAL_MS)
       setMe(result.me)
       if (result.me) setScore(result.me.total_score)
     })
@@ -117,6 +126,7 @@ export default function LivePlay() {
     })
 
     return () => {
+      window.clearTimeout(restTimer.current)
       socket.disconnect()
     }
   }, [session, navigate])
@@ -142,7 +152,7 @@ export default function LivePlay() {
   const canAnswer = !selected && !alreadyAnswered && !ended && timeLeft > 0
 
   return (
-    <main style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
+    <main className="live-play" style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
       <div className="row-between" style={{ marginBottom: 12 }}>
         <strong>{session.name} · ห้อง {session.code}</strong>
         {me && <span className="pill">อันดับ {me.rank} · {me.total_score} คะแนน</span>}
@@ -179,19 +189,26 @@ export default function LivePlay() {
               onAnimating={setAnimating}
             />
           ) : current ? (
-            <>
-              <LiveStage
+            resting ? (
+              <>
+                <LiveStage timeLeft={0} score={score} feedback={feedback} />
+                <p className="muted" style={{ textAlign: 'center' }}>รอข้อถัดไป...</p>
+              </>
+            ) : (
+              <QuestionPage
                 question={current.question}
                 timeLeft={ended ? 0 : timeLeft}
-                score={score}
+                status={`⭐ ${score}`}
+                chips={[
+                  `ข้อ ${current.question.question_order}`,
+                  ...(!ended && alreadyAnswered ? ['ตอบข้อนี้ไปแล้ว'] : []),
+                ]}
                 selected={selected}
                 correct={correct}
                 feedback={feedback}
                 onAnswer={canAnswer ? answer : undefined}
               />
-              {ended && <p className="muted" style={{ textAlign: 'center' }}>รอข้อถัดไป...</p>}
-              {!ended && alreadyAnswered && <p className="muted" style={{ textAlign: 'center' }}>ตอบข้อนี้ไปแล้ว</p>}
-            </>
+            )
           ) : (
             !error && (
               <div className="panel" style={{ textAlign: 'center', padding: 48 }}>

@@ -245,16 +245,9 @@ export default function LiveHost() {
   if (status === 'waiting') {
     return (
       <Shell title="Game Lobby">
-        <div style={{ maxWidth: 800, margin: '0 auto' }}>
+        <div className="host-lobby">
           <div className="banner">
-            <h3>ให้นักเรียนเข้า {window.location.host}/join แล้วกรอกรหัส</h3>
-            <button
-              type="button"
-              className="banner-code"
-              onClick={() => { void navigator.clipboard.writeText(code).then(() => toast(`คัดลอกรหัส ${code} แล้ว`)) }}
-            >
-              {code} 📋
-            </button>
+            <div className="banner-code">{code}</div>
           </div>
           <div className="panel" style={{ marginTop: 20 }}>
             <h2 className="h2">👥 ผู้เล่น ({connected.length})</h2>
