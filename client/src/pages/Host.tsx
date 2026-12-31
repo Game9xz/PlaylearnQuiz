@@ -83,16 +83,17 @@ export default function Host() {
     }
   }
 
-  // ตอนนี้เล่นหลายเครื่องผ่าน server ได้เฉพาะ Classic โหมดอื่นยังเป็นตัวจำลองในเครื่อง
-  const isLive = mode === 'classic' && usesServerBanks()
+  // เล่นหลายเครื่องผ่าน server ได้เฉพาะ Classic กับ Racing โหมดอื่นยังเป็นตัวจำลองในเครื่อง
+  const liveMode = mode === 'classic' || mode === 'racing' ? mode : null
+  const isLive = liveMode !== null && usesServerBanks()
 
   const createLiveRoom = async () => {
-    if (!bank) return
+    if (!bank || !liveMode) return
     setCreating(true)
     try {
       const room = await createServerRoom({
         set_id: bank.id,
-        game_mode: 'classic',
+        game_mode: liveMode,
         shuffle_questions: settings.questionOrder === 'random',
       })
       navigate(`/live/host/${room.room_code}`)

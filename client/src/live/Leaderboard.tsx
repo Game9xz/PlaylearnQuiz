@@ -2,7 +2,7 @@ import type { Standing } from '../api/rooms'
 
 const MEDALS = ['🥇', '🥈', '🥉']
 
-export default function Leaderboard({ rows, currentId }: { rows: Standing[]; currentId?: number | string }) {
+export default function Leaderboard({ rows, currentId, unit = 'คะแนน' }: { rows: Standing[]; currentId?: number | string; unit?: string }) {
   return (
     <div className="standings">
       <h2 className="h2 standings-title">🏅 อันดับผู้เล่น</h2>
@@ -21,7 +21,7 @@ export default function Leaderboard({ rows, currentId }: { rows: Standing[]; cur
                   {isCurrent && <em className="standing-you">คุณ</em>}
                 </span>
               </div>
-              <span className="standing-score">{row.total_score}<small>คะแนน</small></span>
+              <span className="standing-score">{row.total_score}<small>{unit}</small></span>
             </li>
           )
         })}

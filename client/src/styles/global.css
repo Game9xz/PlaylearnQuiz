@@ -5627,6 +5627,9 @@ a {
 }
 
 /* Racing */
+.race-entry img {
+  transition: left .6s ease, top .6s ease;
+}
 .race-finish {
   position: absolute;
   top: 448px;
