@@ -5666,8 +5666,13 @@ a {
   filter: brightness(1.15) drop-shadow(0 0 16px #ffd54a);
 }
 @keyframes chestPulse {
-  0%, 100% { transform: translate(-50%, -50%) scale(1); }
-  50% { transform: translate(-50%, -50%) scale(1.09); }
+  0%, 100% { scale: 1; }
+  50% { scale: 1.09; }
+}
+
+/* ตอนหีบเปิด ยกข้อความผลขึ้นไม่ให้บังของในหีบ */
+.scene-goldquest.has-opened ~ .game-feedback {
+  top: 36%;
 }
 
 /* Co-op boss */

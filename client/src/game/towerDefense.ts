@@ -38,40 +38,31 @@ const BUILD_ROWS: [number, number[]][] = [
 ]
 export const TD_BUILD_TILES = BUILD_ROWS.flatMap(([row, cols]) => cols.map((col) => row * TD_COLS + col))
 
-/** โหมดจำลองในเครื่องใช้ 6 จุดเหมือนเดิม */
-export const TD_LOCAL_PADS = [50, 53, 41, 43, 67, 62]
-
 export const TD_MAX_LEVEL = 3
 
 /** ภาพป้อมตามเลเวล ชุดภาพ: 0 หน้าไม้, 1 เวทมนตร์, 2 ไฟ */
-const ART_SET: Record<TowerTypeId, number> = { cannon: 0, crystal: 2, magic: 1, 'dragon-fire': 2 }
+const ART_SET: Record<TowerTypeId, number> = { cannon: 0, crystal: 2, magic: 1 }
 
 export const towerSprite = (id: TowerTypeId, level = 1) => `${TD_ART}/td-tower-${ART_SET[id]}-${level}.png`
 export const towerBullet = (id: TowerTypeId) => `${TD_ART}/td-bullet-${ART_SET[id]}.png`
 
-/** range = ระยะยิง (จำนวนช่อง) ดาเมจและระยะเป็นแค่ภาพในเกมออนไลน์ */
-const tower = (id: TowerTypeId, name: string, cost: number, damage: number, range: number): TowerTypeInfo => (
-  { id, name, cost, damage, range, sprite: towerSprite(id), bullet: towerBullet(id) }
+/** ดาเมจและระยะยิงเป็นแค่ภาพในฉาก ผลจริง server ตัดสิน */
+const tower = (id: TowerTypeId, name: string, damage: number, range: number): TowerTypeInfo => (
+  { id, name, damage, range, sprite: towerSprite(id), bullet: towerBullet(id) }
 )
 
 export const TD_TOWER_TYPES: TowerTypeInfo[] = [
-  tower('cannon', 'หน้าไม้', 50, 10, 2.5),
-  tower('crystal', 'ไฟ', 100, 20, 3.5),
-  tower('magic', 'เวทมนตร์', 150, 35, 4.5),
-  tower('dragon-fire', 'ไฟมังกร', 250, 60, 4.5),
+  tower('cannon', 'หน้าไม้', 10, 2.5),
+  tower('crystal', 'ไฟ', 20, 3.5),
+  tower('magic', 'เวทมนตร์', 35, 4.5),
 ]
 
 export function towerTypeInfo(id: TowerTypeId): TowerTypeInfo {
   return TD_TOWER_TYPES.find((tower) => tower.id === id) ?? TD_TOWER_TYPES[0]
 }
 
-/** กติกา: ตอบครบทุก 3 ข้อ → ได้เหรียญข้อที่ตอบถูก → วางป้อม → wave */
-export const TD_ROUND_SIZE = 3
 /** เวลาวางป้อมต่อรอบ (วินาที) */
 export const TD_PLACEMENT_SECONDS = 15
-/** เหรียญที่ได้ต่อข้อที่ตอบถูก (สรุปตอนจบรอบ) */
-export const TD_COINS_PER_CORRECT = 50
-
 export interface TdWaveConfig {
   count: number
   hp: number

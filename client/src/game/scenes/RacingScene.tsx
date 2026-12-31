@@ -1,4 +1,4 @@
-import type { EngineState, Racer } from '../types'
+import type { SceneState, Racer } from '../types'
 import WorldSprite from '../WorldSprite'
 import { blookSprite } from '../avatars'
 import { worldLeft } from '../stageMath'
@@ -16,7 +16,7 @@ function selectVisibleRacers(racers: Racer[]): Racer[] {
 }
 
 /** โหมด Racing — แข่งรถ 8 สี บนถนน (React + CSS) */
-export default function RacingScene({ state }: { state: Pick<EngineState, 'racers'> }) {
+export default function RacingScene({ state }: { state: Pick<SceneState, 'racers'> }) {
   const visible = selectVisibleRacers(state.racers)
   const count = visible.length
 

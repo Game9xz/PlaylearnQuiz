@@ -10,7 +10,6 @@ import Banks from './pages/Banks'
 import BankEditor from './pages/BankEditor'
 import Host from './pages/Host'
 import Join from './pages/Join'
-import Lobby from './pages/Lobby'
 import Profile from './pages/Profile'
 import Favorites from './pages/Favorites'
 import Shop from './pages/Shop'
@@ -19,7 +18,6 @@ import Assignments from './pages/Assignments'
 import History from './pages/History'
 import HomeworkResults from './pages/HomeworkResults'
 import HomeworkPlay from './pages/HomeworkPlay'
-import Game from './pages/Game'
 import Settings from './pages/Settings'
 import EditInfoAction from './pages/EditInfoAction'
 import LegalPage from './pages/LegalPage'
@@ -81,14 +79,6 @@ export default function App() {
             <Route
               path="/host"
               element={<Protected><Host /></Protected>}
-            />
-            <Route
-              path="/lobby"
-              element={<Protected><Lobby /></Protected>}
-            />
-            <Route
-              path="/game"
-              element={<Protected><Game /></Protected>}
             />
             <Route
               path="/profile"

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { useStageScale } from '../game/GameStage'
+import { useStageScale } from '../game/useStageScale'
 import ClassicScene from '../game/scenes/ClassicScene'
 import { assetUrl } from '../api/http'
 import type { LiveQuestion } from '../api/rooms'
@@ -45,7 +45,7 @@ interface Props {
 export default function LiveStage({
   question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background, children, framed = false, footer,
 }: Props) {
-  const { containerRef, scale, offset } = useStageScale(false)
+  const { containerRef, scale } = useStageScale()
   const image = assetUrl(question?.image_url)
   const scene = {
     classicMood: feedback ? (feedback.correct ? ('happy' as const) : ('sad' as const)) : ('neutral' as const),
@@ -90,7 +90,7 @@ export default function LiveStage({
 
   return (
     <div className={`game-stage${framed ? ' is-framed' : ''}`} ref={containerRef}>
-      <div className={`game-world${framed ? ' is-framed' : ''}`} style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
+      <div className={`game-world${framed ? ' is-framed' : ''}`} style={{ transform: `scale(${scale})` }}>
         <div className="game-hud">
           <div className="game-hud-bar">
             <span className="game-hud-mode">{modeName}</span>

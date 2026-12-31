@@ -15,13 +15,11 @@ import {
 } from '../utils/questionBanks'
 import { validateBank } from '../api/questionSets'
 import { errorMessage } from '../api/http'
-import { getSelectedBlookId } from '../utils/blooks'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
-import type { GameHostSettings, QuestionBank } from '../types'
+import type { QuestionBank } from '../types'
 
 const MORE_MENU = [
-  { key: 'solo', label: 'Solo', icon: '👤' },
   { key: 'copy', label: 'Copy', icon: '📋' },
   { key: 'merge', label: 'Merge', icon: '🔀' },
   { key: 'share', label: 'Share', icon: '↗️' },
@@ -99,38 +97,6 @@ export default function Banks() {
 
   const myBanks = banks.filter((b) => b.author === user?.name || user?.role === 'teacher')
 
-  const playSolo = (bank: QuestionBank) => {
-    if (bank.questions.length === 0) {
-      toast('ชุดคำถามนี้ยังไม่มีคำถาม')
-      return
-    }
-    const name = user?.name ?? 'Player'
-    const chosenBlook = user ? getSelectedBlookId(user.id) : ''
-    const settings: GameHostSettings = {
-      questionCount: bank.questions.length,
-      matchType: 'solo',
-      questionOrder: 'random',
-      allowLateJoining: false,
-      useRandomNames: false,
-      mutePlayerSounds: true,
-      allowStudentAccounts: true,
-      chosenBlook,
-    }
-    navigate('/game', {
-      state: {
-        code: 'SOLO',
-        bank,
-        mode: 'classic',
-        hostName: name,
-        isHost: true,
-        playerName: name,
-        players: [{ id: `host_${name}`, name, avatar: chosenBlook || '👑' }],
-        startedAt: new Date().toISOString(),
-        settings,
-      },
-    })
-  }
-
   const copyBank = (bank: QuestionBank) => {
     const copy: QuestionBank = {
       ...bank,
@@ -198,8 +164,7 @@ export default function Banks() {
 
   const handleMenuAction = (key: MenuKey, bank: QuestionBank) => {
     setOpenMenuId(null)
-    if (key === 'solo') playSolo(bank)
-    else if (key === 'copy') copyBank(bank)
+    if (key === 'copy') copyBank(bank)
     else if (key === 'merge') {
       setMergeTargetId('')
       setDialog({ type: 'merge', bank })
@@ -292,13 +257,15 @@ export default function Banks() {
                 >
                   <span style={{ marginRight: 6 }}>📄</span>Assign
                 </button>
-                <button
-                  className="set-footer-btn set-host"
-                  onClick={() => navigate('/host')}
-                  disabled={bank.blocked}
-                >
-                  <span style={{ marginRight: 6 }}>▶</span>Host
-                </button>
+                {usesServerBanks() && (
+                  <button
+                    className="set-footer-btn set-host"
+                    onClick={() => navigate('/host')}
+                    disabled={bank.blocked}
+                  >
+                    <span style={{ marginRight: 6 }}>▶</span>Host
+                  </button>
+                )}
               </div>
             </div>
           ))}

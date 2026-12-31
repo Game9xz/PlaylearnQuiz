@@ -1,5 +1,4 @@
-import type { Ally, EngineState } from '../game/types'
-import { coopBarrageCount } from '../game/rules'
+import type { Ally, SceneState } from '../game/types'
 import { toRacer } from './race'
 
 export interface Boss {
@@ -24,11 +23,12 @@ export function toAlly(roomPlayerId: number | string, name: string, isCurrent = 
 export function bossSceneState(
   allies: Ally[],
   hit: { shot: number; damage: number } | null,
-): Pick<EngineState, 'allies' | 'feedback' | 'barrageTick' | 'currentIndex'> {
+): Pick<SceneState, 'allies' | 'feedback' | 'barrageTick' | 'currentIndex'> {
   return {
     allies,
     feedback: hit ? { correct: true, text: '' } : null,
-    barrageTick: hit ? coopBarrageCount(hit.damage) : 0,
+    // กระสุน 2-6 นัดตามความแรง
+    barrageTick: hit ? Math.max(2, Math.min(6, 2 + Math.floor(hit.damage / 12))) : 0,
     currentIndex: hit?.shot ?? 0,
   }
 }
