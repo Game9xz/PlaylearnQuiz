@@ -9,10 +9,11 @@ export interface AuthRequest extends Request {
   };
 }
 
-export async function authenticateToken(
+async function authenticate(
   req: AuthRequest,
   res: Response,
   next: NextFunction,
+  allowStudent: boolean,
 ) {
   let userId: string;
 
@@ -72,6 +73,13 @@ export async function authenticateToken(
       });
     }
 
+    // ปิดไว้ก่อนเสมอ: บัญชีนักเรียนใช้ได้เฉพาะ endpoint ที่เปิดให้
+    if (account.role === "student" && !allowStudent) {
+      return res.status(403).json({
+        message: "Teacher account required",
+      });
+    }
+
     // Attach user information to request
     req.user = {
       userId,
@@ -87,3 +95,9 @@ export async function authenticateToken(
 
   next();
 }
+
+export const authenticateToken = (req: AuthRequest, res: Response, next: NextFunction) =>
+  authenticate(req, res, next, false);
+
+export const authenticateAnyRole = (req: AuthRequest, res: Response, next: NextFunction) =>
+  authenticate(req, res, next, true);

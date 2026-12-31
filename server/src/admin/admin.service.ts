@@ -1,10 +1,11 @@
 import { pool } from "../config/database";
+import { removeImagesIfUnused } from "../images/image.storage";
 
-// ---------- รายชื่อครู ----------
+// ---------- รายชื่อผู้ใช้ (ครูและนักเรียน) ----------
 export async function listTeachers(search: string, page: number, limit: number) {
   // ให้ % และ _ ที่พิมพ์มาเป็นตัวอักษรธรรมดา
   const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
-  const where = `role = 'teacher' AND (username ILIKE $1 OR email ILIKE $1)`;
+  const where = `role IN ('teacher', 'student') AND (username ILIKE $1 OR email ILIKE $1)`;
 
   const total = await pool.query(
     `SELECT COUNT(*)::int AS total FROM users WHERE ${where}`,
@@ -12,7 +13,7 @@ export async function listTeachers(search: string, page: number, limit: number) 
   );
 
   const users = await pool.query(
-    `SELECT user_id, username, email, is_active, created_at
+    `SELECT user_id, username, email, role, is_active, created_at
      FROM users
      WHERE ${where}
      ORDER BY user_id DESC
@@ -30,6 +31,7 @@ export async function getTeacher(userId: string) {
        u.user_id,
        u.username,
        u.email,
+       u.role,
        u.is_active,
        u.created_at,
        (SELECT COUNT(*)::int FROM question_sets s WHERE s.user_id = u.user_id)
@@ -42,7 +44,7 @@ export async function getTeacher(userId: string) {
        ) AS last_activity_at
      FROM users u
      WHERE u.user_id = $1
-       AND u.role = 'teacher'`,
+       AND u.role IN ('teacher', 'student')`,
     [userId],
   );
 
@@ -72,7 +74,7 @@ export async function setTeacherStatus(data: {
     }
 
     // ระงับ admin ไม่ได้ (รวมถึงตัวเอง)
-    if (found.rows[0].role !== "teacher") {
+    if (found.rows[0].role === "super_admin") {
       await client.query("ROLLBACK");
       return { status: "NOT_A_TEACHER" as const };
     }
@@ -128,6 +130,107 @@ export async function setTeacherStatus(data: {
       user: updated.rows[0],
       closedRooms,
       activeRooms,
+    };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+// ---------- ลบบัญชีถาวร ----------
+// ลบห้อง ประวัติเกม และชุดคำถามของผู้ใช้ด้วย กู้คืนไม่ได้
+export async function deleteUser(data: {
+  adminId: string;
+  userId: string;
+  reason: string | null;
+}) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const found = await client.query(
+      `SELECT username, email, role FROM users WHERE user_id = $1 FOR UPDATE`,
+      [data.userId],
+    );
+    const user = found.rows[0];
+
+    if (!user) {
+      await client.query("ROLLBACK");
+      return { status: "NOT_FOUND" as const };
+    }
+
+    if (user.role === "super_admin") {
+      await client.query("ROLLBACK");
+      return { status: "IS_ADMIN" as const };
+    }
+
+    const rooms = await client.query(
+      `SELECT room_code, status FROM rooms WHERE host_id = $1 FOR UPDATE`,
+      [data.userId],
+    );
+
+    if (rooms.rows.some((room) => room.status === "in_progress")) {
+      await client.query("ROLLBACK");
+      return { status: "GAME_IN_PROGRESS" as const };
+    }
+
+    // ครูคนอื่นเคยเปิดห้องด้วยชุดของผู้ใช้นี้ ลบแล้วประวัติของเขาจะหาย จึงไม่ให้ลบ
+    const shared = await client.query(
+      `SELECT 1 FROM rooms r
+       JOIN question_sets s ON s.set_id = r.set_id
+       WHERE s.user_id = $1 AND r.host_id <> $1
+       LIMIT 1`,
+      [data.userId],
+    );
+
+    if (shared.rows.length > 0) {
+      await client.query("ROLLBACK");
+      return { status: "SETS_IN_USE" as const };
+    }
+
+    const images = await client.query(
+      `SELECT q.image_url FROM questions q
+       JOIN question_sets s ON s.set_id = q.set_id
+       WHERE s.user_id = $1 AND q.image_url IS NOT NULL`,
+      [data.userId],
+    );
+
+    // ลำดับสำคัญ: session_players อ้าง room_players แบบไม่ลบตาม ต้องลบเกมก่อนห้อง
+    await client.query(
+      `DELETE FROM game_sessions
+       WHERE room_id IN (SELECT room_id FROM rooms WHERE host_id = $1)`,
+      [data.userId],
+    );
+    await client.query(`DELETE FROM rooms WHERE host_id = $1`, [data.userId]);
+    // ชุดคำถาม คำถาม และรายการโปรดถูกลบตาม
+    await client.query(`DELETE FROM users WHERE user_id = $1`, [data.userId]);
+
+    await client.query(
+      `INSERT INTO admin_logs (admin_id, action, target_type, target_id, detail)
+       VALUES ($1, 'delete_user', 'user', $2, $3)`,
+      [
+        data.adminId,
+        data.userId,
+        JSON.stringify({
+          reason: data.reason,
+          username: user.username,
+          email: user.email,
+          role: user.role,
+        }),
+      ],
+    );
+
+    await client.query("COMMIT");
+    await removeImagesIfUnused(images.rows.map((row) => row.image_url));
+
+    return {
+      status: "SUCCESS" as const,
+      closedRooms: rooms.rows
+        .filter((room) => room.status === "waiting")
+        .map((room) => room.room_code as string),
     };
   } catch (error) {
     await client.query("ROLLBACK");
@@ -345,7 +448,7 @@ export async function getStats() {
        COUNT(*) FILTER (WHERE NOT is_active)::int AS suspended,
        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS new_last_7_days
      FROM users
-     WHERE role = 'teacher'`,
+     WHERE role IN ('teacher', 'student')`,
   );
 
   const questionSets = await pool.query(
