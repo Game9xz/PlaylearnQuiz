@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GAME_MODES } from '../data/mockData'
 import { CHEST_REWARDS, type GameEngine } from './engine'
 import { TD_ROUND_SIZE, TD_TOWER_TYPES } from './towerDefense'
@@ -79,6 +79,13 @@ export default function GameStage({ engine, state }: { engine: GameEngine; state
     if (request) void request().catch(() => {})
   }
 
+  const tdBridge = useMemo(() => ({
+    getState: () => engine.getSnapshot(),
+    onLeak: () => engine.reportLeak(),
+    onPadTap: (index: number) => engine.chooseSlot(index),
+    onMonstersChange: (count: number) => engine.reportMonstersAlive(count),
+  }), [engine])
+
   const modeName = GAME_MODES.find((mode) => mode.id === state.mode)?.name ?? 'Classic'
   const question = state.question
   const timeLimit = Math.max(1, question?.timeLimit ?? 1)
@@ -98,7 +105,7 @@ export default function GameStage({ engine, state }: { engine: GameEngine; state
           />
         )}
         {state.mode === 'coop-boss-battle' && <CoopBossScene state={state} />}
-        {state.mode === 'tower-defense' && <TowerDefenseScene engine={engine} />}
+        {state.mode === 'tower-defense' && <TowerDefenseScene bridge={tdBridge} />}
 
         <div className="game-hud">
           <div className="game-hud-bar">

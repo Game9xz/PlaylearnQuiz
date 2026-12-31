@@ -20,6 +20,7 @@ export default function Leaderboard({ rows, currentId, unit = 'คะแนน' 
                   {row.player_name}
                   {isCurrent && <em className="standing-you">คุณ</em>}
                 </span>
+                {row.note && <small className="muted">{row.note}</small>}
               </div>
               <span className="standing-score">{row.total_score}<small>{unit}</small></span>
             </li>
