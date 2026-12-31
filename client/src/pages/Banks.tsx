@@ -260,7 +260,7 @@ export default function Banks() {
                 {usesServerBanks() && (
                   <button
                     className="set-footer-btn set-host"
-                    onClick={() => navigate('/host')}
+                    onClick={() => navigate('/host', { state: { bankId: bank.id } })}
                     disabled={bank.blocked}
                   >
                     <span style={{ marginRight: 6 }}>▶</span>Host

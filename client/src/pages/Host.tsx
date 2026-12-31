@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { GAME_MODES } from '../data/mockData'
@@ -16,6 +16,16 @@ const DEFAULT_NEXT_SECONDS = 5
 const TD_MINUTES = [5, 7, 10]
 const defaultMinutes = (mode: GameMode) => (mode === 'tower-defense' ? 10 : 7)
 
+/** ข้อมูลในการ์ดด้านขวาของหน้าเลือกโหมด */
+const MODE_INFO: Record<GameMode, { pace: string; skill: string; time: string }> = {
+  classic: { pace: 'ครูคุมจังหวะ', skill: 'ตอบเร็วและแม่น', time: 'ตามจำนวนข้อ' },
+  racing: { pace: 'ตอบตามจังหวะตัวเอง', skill: 'แม่นและเร็ว', time: 'ตามจำนวนข้อ' },
+  goldquest: { pace: 'ตอบตามจังหวะตัวเอง', skill: 'ความรู้และดวง', time: '3–10 นาที' },
+  'coop-boss-battle': { pace: 'ตอบตามจังหวะตัวเอง', skill: 'ทีมเวิร์ก', time: '3–10 นาที' },
+  'tower-defense': { pace: 'ตอบตามจังหวะตัวเอง', skill: 'วางแผน', time: '5–10 นาที' },
+}
+const modeLogo = (mode: GameMode) => `/game-art/gamemode/${mode}.png`
+
 /** ชื่อโหมดฝั่งหน้าเว็บ -> ฝั่ง server */
 const LIVE_MODES = {
   classic: 'classic',
@@ -27,12 +37,13 @@ const LIVE_MODES = {
 
 export default function Host() {
   const navigate = useNavigate()
+  // ชุดคำถามมาจากปุ่ม Host ในหน้าชุดคำถาม หน้านี้ไม่มีให้เลือกเอง
+  const pickedBankId = (useLocation().state as { bankId?: string } | null)?.bankId
   const { toast } = useToast()
   // ชุดที่ admin ถอดเอามาเปิดห้องไม่ได้ ไม่ต้องให้เลือก
   const banks = useQuestionBanks().filter((item) => !item.blocked)
   const [creating, setCreating] = useState(false)
   const [gameMinutes, setGameMinutes] = useState(7)
-  const [bankId, setBankId] = useState(banks[0]?.id ?? '')
   const [mode, setMode] = useState<GameMode>('classic')
   const [step, setStep] = useState<'select' | 'settings'>('select')
   const [shuffle, setShuffle] = useState(true)
@@ -40,7 +51,7 @@ export default function Host() {
   const [autoNext, setAutoNext] = useState(false)
   const [nextSeconds, setNextSeconds] = useState(DEFAULT_NEXT_SECONDS)
 
-  const bank = banks.find((item) => item.id === bankId) ?? banks[0]
+  const bank = banks.find((item) => item.id === pickedBankId)
   const selectedMode = GAME_MODES.find((gameMode) => gameMode.id === mode) ?? GAME_MODES[0]
   const selectMode = (nextMode: GameMode) => {
     setMode(nextMode)
@@ -80,64 +91,64 @@ export default function Host() {
   // เปิดห้องได้เฉพาะครู บัญชีอื่นเข้าร่วมด้วยรหัสห้อง
   if (!usesServerBanks()) return <Navigate to="/join" replace />
 
+  if (!pickedBankId) {
+    return (
+      <Shell title="สร้างห้องเล่น">
+        <div className="panel" style={{ textAlign: "center", padding: 48 }}>
+          <h2 className="h2">📚 เลือกชุดคำถามก่อน</h2>
+          <p className="muted">ไปที่ชุดคำถาม แล้วกดปุ่ม Host ของชุดที่จะเล่น</p>
+          <Button variant="green" size="lg" onClick={() => navigate("/banks")}>ไปเลือกชุดคำถาม</Button>
+        </div>
+      </Shell>
+    )
+  }
+
   return (
     <Shell title="สร้างห้องเล่น">
-      <div className="host-flow">
+      <div className={`host-flow${step === 'select' ? ' is-picker' : ''}`}>
         {step === 'select' ? (
-          <>
-            <div className="panel">
-              <h1 className="h1">🎮 สร้างห้องใหม่</h1>
-              <p className="muted">เลือกชุดคำถามและโหมดเกมเพื่อเปิดห้อง</p>
-
-              <div className="stack" style={{ marginTop: 18 }}>
-                <div>
-                  <label className="h3" htmlFor="host-bank-select">📚 ชุดคำถาม</label>
-                  <select id="host-bank-select" value={bank?.id ?? ''} onChange={(event) => setBankId(event.target.value)}>
-                    {banks.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.title} ({item.questions.length} ข้อ)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="h3">🕹️ โหมดเกม</label>
-                  <div className="host-mode-grid">
-                    {GAME_MODES.map((gameMode) => (
-                      <button
-                        type="button"
-                        key={gameMode.id}
-                        onClick={() => selectMode(gameMode.id)}
-                        className={`host-mode-option ${mode === gameMode.id ? 'selected' : ''}`}
-                        aria-pressed={mode === gameMode.id}
-                      >
-                        <div style={{ fontSize: 36 }}>{gameMode.emoji}</div>
-                        <div style={{ fontSize: 15, fontWeight: 900, marginTop: 6 }}>{gameMode.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 700, marginTop: 2 }}>{gameMode.desc}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+          <div className="mode-picker">
+            <section className="mode-picker-list">
+              <h1 className="mode-picker-title">เลือกโหมดเกม</h1>
+              <div className="mode-picker-grid">
+                {GAME_MODES.map((gameMode) => (
+                  <button
+                    type="button"
+                    key={gameMode.id}
+                    onClick={() => selectMode(gameMode.id)}
+                    className={`mode-tile${mode === gameMode.id ? ' selected' : ''}`}
+                    aria-pressed={mode === gameMode.id}
+                  >
+                    <img src={modeLogo(gameMode.id)} alt={gameMode.name} />
+                  </button>
+                ))}
               </div>
-            </div>
+              <button type="button" className="mode-picker-back" onClick={() => navigate('/banks')}>
+                ← กลับไปเลือกชุดคำถาม
+              </button>
+            </section>
 
-            <div className="banner" style={{ marginTop: 20 }}>
-              <h3>สรุปห้อง</h3>
-              <p>{bank?.title ?? 'ยังไม่มีชุดคำถาม'} · {selectedMode.name}</p>
-              <span className="banner-code">{bank?.questions.length ?? 0} ข้อ</span>
-            </div>
-
-            <Button
-              variant="green"
-              size="lg"
-              block
-              disabled={!bank || bank.questions.length === 0}
-              onClick={() => setStep('settings')}
-            >
-              ⚙️ ตั้งค่าเกมต่อ
-            </Button>
-          </>
+            <aside className="mode-detail">
+              <img className="mode-detail-logo" src={modeLogo(mode)} alt="" />
+              <h2>{selectedMode.name}</h2>
+              <p className="mode-detail-desc">{selectedMode.desc}</p>
+              <dl className="mode-detail-facts">
+                <div><dt>จังหวะ</dt><dd>{MODE_INFO[mode].pace}</dd></div>
+                <div><dt>ทักษะ</dt><dd>{MODE_INFO[mode].skill}</dd></div>
+                <div><dt>เวลาเกม</dt><dd>{MODE_INFO[mode].time}</dd></div>
+                <div><dt>คำถาม</dt><dd>{bank ? `${bank.questions.length} ข้อ` : '...'}</dd></div>
+              </dl>
+              <Button
+                variant="green"
+                size="lg"
+                block
+                disabled={!bank || bank.questions.length === 0}
+                onClick={() => setStep('settings')}
+              >
+                ⚙️ ตั้งค่าเกมต่อ
+              </Button>
+            </aside>
+          </div>
         ) : (
           <div className="host-settings-card">
             <div className="host-settings-heading">
@@ -145,7 +156,7 @@ export default function Host() {
                 <span>ตั้งค่าห้องเล่น</span>
                 <h1>{bank?.title ?? 'ชุดคำถาม'}</h1>
               </div>
-              <div className="host-settings-mode">{selectedMode.emoji} {selectedMode.name}</div>
+              <img className="host-settings-logo" src={modeLogo(mode)} alt={selectedMode.name} />
             </div>
 
             <div className="host-settings-body">

@@ -6,6 +6,7 @@ import type { TdBridge, TdSceneState } from '../game/scenes/tdPhaserScene'
 import { TD_BUILD_TILES, TD_COLS, TD_MAX_LEVEL, TD_PLACEMENT_SECONDS } from '../game/towerDefense'
 import LiveStage, { useCountdown } from './LiveStage'
 import { formatClock } from './clock'
+import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { LEVEL_NAMES, TD_SHOP, toSceneTower, towerType, type LiveTower, type TowerSize } from './towers'
 
@@ -284,23 +285,37 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
 
   const hp = state ? Math.min(BASE_HP, Math.round(state.hp + incoming)) : BASE_HP
 
+  const status = `🏰 ${hp} · 🪙 ${state?.coins ?? 0}${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`
+  const chips = state ? [
+    `ระลอก ${state.wave}/${state.total_waves}`,
+    `🗼 พลังป้อม ${state.power}`,
+    `⚔️ ดาเมจ ${state.dealt}`,
+    `⭐ คะแนน ${state.score}`,
+  ] : []
+
+  // ฉากเกมแค่ซ่อนไว้ตอนมีคำถาม ไม่ถอดออก ไม่งั้น Phaser ต้องโหลดใหม่ทุกข้อ
   return (
+    <>
+    {view.name === 'question' && (
+      <QuestionPage
+        question={view.question}
+        timeLeft={timeLeft}
+        status={status}
+        chips={chips}
+        selected={selected}
+        correct={correct}
+        feedback={feedback}
+        onAnswer={!selected && timeLeft > 0 ? answer : undefined}
+      />
+    )}
+    <div hidden={view.name === 'question'}>
     <LiveStage
       modeName="Tower Defense"
       scene={<TowerDefenseScene bridge={bridge} />}
-      question={view.name === 'question' ? view.question : undefined}
-      timeLeft={timeLeft}
-      status={`🏰 ${hp} · 🪙 ${state?.coins ?? 0}${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`}
-      chips={state ? [
-        `ระลอก ${state.wave}/${state.total_waves}`,
-        `🗼 พลังป้อม ${state.power}`,
-        `⚔️ ดาเมจ ${state.dealt}`,
-        `⭐ คะแนน ${state.score}`,
-      ] : []}
-      selected={selected}
-      correct={correct}
-      feedback={feedback}
-      onAnswer={!selected && timeLeft > 0 ? answer : undefined}
+      timeLeft={0}
+      status={status}
+      chips={chips}
+      feedback={view.name === 'question' ? null : feedback}
       framed
       footer={view.name === 'build' && !ending && (
         <div className="placement-layer is-compact">
@@ -389,5 +404,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         </div>
       )}
     </LiveStage>
+    </div>
+    </>
   )
 }

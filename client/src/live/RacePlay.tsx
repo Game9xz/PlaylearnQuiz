@@ -4,11 +4,15 @@ import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import RacingScene from '../game/scenes/RacingScene'
 import LiveStage, { useCountdown } from './LiveStage'
 import RaceTrack from './RaceTrack'
+import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { toRacer } from './race'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
+/** ตอบถูก: อ่านผลบนหน้าคำถาม แล้วสลับไปดูรถขยับบนสนาม */
+const CORRECT_MS = 800
+const SCENE_MS = 1400
 
 interface RaceQuestion extends LiveQuestion {
   remaining_ms: number
@@ -34,6 +38,10 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   const [distance, setDistance] = useState(0)
   const [total, setTotal] = useState(0)
   const [done, setDone] = useState(false)
+  /** กำลังโชว์สนามแข่งหลังตอบถูก */
+  const [onTrack, setOnTrack] = useState(false)
+  /** ระยะที่สนามวาดอยู่ ตามหลัง distance นิดหนึ่งเพื่อให้รถเลื่อนให้เห็น */
+  const [trackDistance, setTrackDistance] = useState(0)
   const nextTimer = useRef<number>()
   const timeLeft = useCountdown(current?.durationMs ?? 0, current)
 
@@ -43,15 +51,17 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   }, [socket])
 
   useEffect(() => {
-    const later = (ms = FEEDBACK_MS) => {
+    const later = (ms = FEEDBACK_MS, step: () => void = requestNext) => {
       window.clearTimeout(nextTimer.current)
-      nextTimer.current = window.setTimeout(requestNext, ms)
+      nextTimer.current = window.setTimeout(step, ms)
     }
     const onQuestion = (question: RaceQuestion) => {
       setSelected(undefined)
       setCorrect(undefined)
       setFeedback(null)
+      setOnTrack(false)
       setDistance(question.distance)
+      setTrackDistance(question.distance)
       setTotal(question.total_questions)
       setCurrent({ question, durationMs: question.remaining_ms })
     }
@@ -65,7 +75,14 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
       setCorrect(result.correct_option_key)
       setDistance(result.totalScore)
       setFeedback({ correct: result.isCorrect, text: result.isCorrect ? 'ถูกต้อง! +1 เมตร' : 'ยังไม่ถูก' })
-      later(result.correct_option_key ? REVEAL_MS : FEEDBACK_MS)
+      if (!result.isCorrect) {
+        later(result.correct_option_key ? REVEAL_MS : FEEDBACK_MS)
+        return
+      }
+      later(CORRECT_MS, () => {
+        setOnTrack(true)
+        later(SCENE_MS)
+      })
     }
     const onError = ({ message }: { message: string }) => {
       if (message === 'NO_ACTIVE_GAME') return
@@ -97,7 +114,13 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
     return () => window.clearTimeout(timer)
   }, [current, selected, requestNext])
 
-  const me = toRacer(session.roomPlayerId, session.name, distance, total, true)
+  useEffect(() => {
+    if (!onTrack) return
+    const timer = window.setTimeout(() => setTrackDistance(distance), 200)
+    return () => window.clearTimeout(timer)
+  }, [onTrack, distance])
+
+  const me = toRacer(session.roomPlayerId, session.name, current ? trackDistance : distance, total, true)
 
   if (!current) {
     return (
@@ -121,14 +144,24 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
     })
   }
 
+  if (onTrack) {
+    return (
+      <LiveStage
+        modeName="Racing"
+        scene={<RacingScene state={{ racers: [me] }} />}
+        timeLeft={0}
+        chips={[`🏁 ${distance}/${total} เมตร`]}
+        feedback={feedback}
+      />
+    )
+  }
+
   return (
-    <LiveStage
-      modeName="Racing"
-      scene={<RacingScene state={{ racers: [me] }} />}
-      question={{ ...question, question_order: question.question_number }}
-      totalQuestions={question.total_questions}
+    <QuestionPage
+      question={question}
       timeLeft={timeLeft}
-      chips={[`🏁 ${distance}/${total} เมตร`]}
+      status={`🏁 ${distance}/${total} เมตร`}
+      chips={[`ข้อ ${question.question_number}/${question.total_questions}`]}
       selected={selected}
       correct={correct}
       feedback={feedback}
