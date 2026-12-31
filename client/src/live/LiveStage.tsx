@@ -37,10 +37,13 @@ interface Props {
   scene?: ReactNode
   /** ชั้นที่วางทับฉาก */
   children?: ReactNode
+  /** แยกแถบข้อมูลไว้บนฉาก และ footer ไว้ล่างฉาก ไม่ให้บังตัวเกม */
+  framed?: boolean
+  footer?: ReactNode
 }
 
 export default function LiveStage({
-  question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background, children,
+  question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background, children, framed = false, footer,
 }: Props) {
   const { containerRef, scale, offset } = useStageScale(false)
   const image = assetUrl(question?.image_url)
@@ -50,10 +53,44 @@ export default function LiveStage({
     currentPlayerId: 'me',
   }
 
+  const play = (
+    <>
+      {background ?? <ClassicScene state={scene} />}
+      {question && (
+        <div className="question-layer">
+          <div className="question-card">
+            <p className="question-text">{question.question_text}</p>
+            {image && <img src={image} alt="ภาพประกอบคำถาม" style={{ maxHeight: 160, maxWidth: '100%' }} />}
+          </div>
+          <div className="answer-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+            {question.options.map((option, index) => {
+              const isCorrect = correct === option.option_key
+              const isSelected = selected === option.option_key
+              return (
+                <button
+                  key={option.option_key}
+                  type="button"
+                  className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
+                  style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
+                  disabled={!onAnswer}
+                  onClick={() => onAnswer?.(option.option_key)}
+                >
+                  <span className="answer-badge">{option.option_key}</span>
+                  <span className="answer-text">{option.option_text}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {children}
+    </>
+  )
+
   return (
-    <div className="game-stage" ref={containerRef}>
-      <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
-        {background ?? <ClassicScene state={scene} />}
+    <div className={`game-stage${framed ? ' is-framed' : ''}`} ref={containerRef}>
+      <div className={`game-world${framed ? ' is-framed' : ''}`} style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
         <div className="game-hud">
           <div className="game-hud-bar">
             <span className="game-hud-mode">{modeName}</span>
@@ -71,35 +108,8 @@ export default function LiveStage({
           </div>
         </div>
 
-        {question && (
-          <div className="question-layer">
-            <div className="question-card">
-              <p className="question-text">{question.question_text}</p>
-              {image && <img src={image} alt="ภาพประกอบคำถาม" style={{ maxHeight: 160, maxWidth: '100%' }} />}
-            </div>
-            <div className="answer-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-              {question.options.map((option, index) => {
-                const isCorrect = correct === option.option_key
-                const isSelected = selected === option.option_key
-                return (
-                  <button
-                    key={option.option_key}
-                    type="button"
-                    className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
-                    style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
-                    disabled={!onAnswer}
-                    onClick={() => onAnswer?.(option.option_key)}
-                  >
-                    <span className="answer-badge">{option.option_key}</span>
-                    <span className="answer-text">{option.option_text}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {children}
+        {framed ? <div className="stage-map">{play}</div> : play}
+        {framed && <div className="stage-footer">{footer}</div>}
 
         {feedback && (
           <div className={`game-feedback${feedback.correct ? ' is-correct' : ' is-wrong'}`}>{feedback.text}</div>

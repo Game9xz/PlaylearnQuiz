@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GAME_MODES } from '../data/mockData'
 import { CHEST_REWARDS, type GameEngine } from './engine'
-import { TD_ROUND_SIZE, TD_TOWER_TYPES } from './towerDefense'
+import { TD_LOCAL_PADS, TD_ROUND_SIZE, TD_TOWER_TYPES } from './towerDefense'
 import type { EngineState, TowerTypeId } from './types'
 import ClassicScene from './scenes/ClassicScene'
 import RacingScene from './scenes/RacingScene'
@@ -11,7 +11,7 @@ import TowerDefenseScene from './scenes/TowerDefenseScene'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
-export function useStageScale(fill: boolean) {
+export function useStageScale(fill: boolean, stageHeight = 720) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -24,9 +24,9 @@ export function useStageScale(fill: boolean) {
       const height = element.clientHeight
       if (fill) {
         // จอใหญ่: ย่อ/ขยายให้พอดีทั้งกว้างและสูง แล้วจัดกึ่งกลาง (letterbox)
-        const next = Math.min(width / 1280, height / 720)
+        const next = Math.min(width / 1280, height / stageHeight)
         setScale(next)
-        setOffset({ x: (width - 1280 * next) / 2, y: (height - 720 * next) / 2 })
+        setOffset({ x: (width - 1280 * next) / 2, y: (height - stageHeight * next) / 2 })
       } else {
         setScale(width / 1280)
         setOffset({ x: 0, y: 0 })
@@ -36,7 +36,7 @@ export function useStageScale(fill: boolean) {
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [fill])
+  }, [fill, stageHeight])
 
   return { containerRef, scale, offset }
 }
@@ -80,9 +80,20 @@ export default function GameStage({ engine, state }: { engine: GameEngine; state
   }
 
   const tdBridge = useMemo(() => ({
-    getState: () => engine.getSnapshot(),
+    getState: () => {
+      const snapshot = engine.getSnapshot()
+      return {
+        ...snapshot,
+        towers: snapshot.pads.flatMap((pad) => (pad.tower ? [{ tile: TD_LOCAL_PADS[pad.index], id: pad.tower, level: 1 }] : [])),
+        highlight: snapshot.placement && snapshot.placement.step !== 'tower' ? TD_LOCAL_PADS : [],
+        preview: null,
+      }
+    },
     onLeak: () => engine.reportLeak(),
-    onPadTap: (index: number) => engine.chooseSlot(index),
+    onTileTap: (tile: number) => {
+      const index = TD_LOCAL_PADS.indexOf(tile)
+      if (index >= 0) engine.chooseSlot(index)
+    },
     onMonstersChange: (count: number) => engine.reportMonstersAlive(count),
   }), [engine])
 
@@ -298,7 +309,7 @@ function PlacementOverlay({ engine, state }: { engine: GameEngine; state: Engine
           </>
         ) : (
           <>
-            <p className="placement-hint">แตะวงกลมเพื่อวางป้อม (วางได้หลายจุด) · แตะป้อมเดิมเพื่อขายคืนครึ่งราคา</p>
+            <p className="placement-hint">แตะช่องที่สว่างเพื่อวางป้อม (วางได้หลายจุด) · แตะป้อมเดิมเพื่อขายคืนครึ่งราคา</p>
             <div className="placement-actions">
               <button type="button" className="placement-back" onClick={() => engine.backPlacement()}>← กลับไปเลือกรูปแบบ</button>
               <button type="button" className="placement-skip" onClick={() => engine.continuePlacement()}>ไปต่อ → Wave</button>

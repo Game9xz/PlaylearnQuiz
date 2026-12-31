@@ -100,13 +100,13 @@ export interface TowerTypeInfo {
   damage: number
   sprite: string
   bullet: string
+  /** ระยะยิง (จำนวนช่อง) */
+  range: number
 }
 
 export interface PadState {
   index: number
   tower: TowerTypeId | null
-  /** จำนวนป้อมที่ซ้อนอยู่จุดเดียวกัน (เกมออนไลน์) */
-  count?: number
 }
 
 export interface PlacementState {
