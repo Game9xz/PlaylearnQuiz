@@ -4,6 +4,7 @@ import { pool } from "../config/database";
 
 export interface ReportPlayer {
   session_player_id: string;
+  room_player_id: string;
   player_name: string;
   total_score: number;
   final_rank: number | null;
@@ -131,7 +132,7 @@ export async function getGameReport(roomCode: string, hostId: string) {
 
   const [players, questions, answers] = await Promise.all([
     pool.query(
-      `SELECT sp.session_player_id, rp.player_name, sp.total_score, sp.final_rank,
+      `SELECT sp.session_player_id, sp.room_player_id, rp.player_name, sp.total_score, sp.final_rank,
          (ge.event_data->>'hp')::int AS base_hp,
          (ge.event_data->>'dealt')::int AS damage_dealt
        FROM session_players sp
@@ -195,4 +196,41 @@ export async function getGameHistory(hostId: string) {
   );
 
   return result.rows;
+}
+
+// ลบห้องที่จบแล้วพร้อมผลเกมทั้งหมด กู้คืนไม่ได้ คืน false = ไม่ใช่ห้องของครูคนนี้ หรือยังไม่จบ
+export async function deleteFinishedRoom(roomCode: string, hostId: string) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const room = await client.query(
+      `SELECT room_id FROM rooms
+       WHERE room_code = $1 AND host_id = $2 AND status = 'finished'
+       FOR UPDATE`,
+      [roomCode, hostId],
+    );
+
+    if (!room.rows[0]) {
+      await client.query("ROLLBACK");
+      return false;
+    }
+
+    // ลำดับสำคัญ: session_players อ้าง room_players แบบไม่ลบตาม ต้องลบเกมก่อนห้อง
+    await client.query("DELETE FROM game_sessions WHERE room_id = $1", [
+      room.rows[0].room_id,
+    ]);
+    await client.query("DELETE FROM rooms WHERE room_id = $1", [
+      room.rows[0].room_id,
+    ]);
+    await client.query("COMMIT");
+
+    return true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
