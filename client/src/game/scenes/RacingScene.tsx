@@ -16,7 +16,7 @@ function selectVisibleRacers(racers: Racer[]): Racer[] {
 }
 
 /** โหมด Racing — แข่งรถ 8 สี บนถนน (React + CSS) */
-export default function RacingScene({ state }: { state: EngineState }) {
+export default function RacingScene({ state }: { state: Pick<EngineState, 'racers'> }) {
   const visible = selectVisibleRacers(state.racers)
   const count = visible.length
 

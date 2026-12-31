@@ -12,6 +12,8 @@ import {
 } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
 import Leaderboard from '../live/Leaderboard'
+import RaceTrack from '../live/RaceTrack'
+import { toRacer } from '../live/race'
 import { downloadGameExcel } from '../api/history'
 
 interface Current {
@@ -19,7 +21,7 @@ interface Current {
   durationMs: number
 }
 
-/** หน้าครู (classic): เปิดห้อง เปิดคำถามทีละข้อ ดูอันดับ และจบเกม */
+/** หน้าครู: classic เปิดคำถามทีละข้อ, racing ดูการแข่ง ทั้งสองโหมดดูอันดับและจบเกมได้ */
 export default function LiveHost() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
@@ -34,6 +36,9 @@ export default function LiveHost() {
   // null = ไม่รู้ (refresh กลางข้อ server ไม่มี API ให้ถามย้อนหลัง)
   const [answered, setAnswered] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState('')
+  // racing: ระยะทางของแต่ละคน มาจาก score-updated
+  const [distances, setDistances] = useState<Record<string, number>>({})
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
 
   const loadQuestions = useCallback(async () => {
@@ -62,6 +67,7 @@ export default function LiveHost() {
       getRoom(code)
         .then(async (room) => {
           if (!active) return
+          setMode(room.game_mode)
           setStatus(room.status)
           await loadPlayers()
           if (room.status === 'in_progress') await loadQuestions()
@@ -76,7 +82,10 @@ export default function LiveHost() {
       setAnswered(0)
       setCurrent({ question, durationMs: question.time_limit * 1000 })
     })
-    socket.on('score-updated', () => setAnswered((count) => (count === null ? null : count + 1)))
+    socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number }) => {
+      setAnswered((count) => (count === null ? null : count + 1))
+      setDistances((all) => ({ ...all, [String(update.room_player_id)]: update.totalScore }))
+    })
     socket.on('question-ended', (summary: { correct_option_key: string; leaderboard: Standing[] }) => {
       setCorrect(summary.correct_option_key)
       setBoard(summary.leaderboard)
@@ -120,7 +129,7 @@ export default function LiveHost() {
     await startGame(code)
     setStatus('in_progress')
     const list = await loadQuestions()
-    if (list[0]) openQuestion(list[0])
+    if (mode !== 'racing' && list[0]) openQuestion(list[0])
   })
 
   const next = current
@@ -138,7 +147,7 @@ export default function LiveHost() {
       <Shell title="ผลเกม">
         <div className="panel mode-results game-result">
           <h1 className="h1">จบเกมแล้ว!</h1>
-          <Leaderboard rows={board} />
+          <Leaderboard rows={board} unit={mode === 'racing' ? 'เมตร' : undefined} />
           <Button variant="secondary" disabled={busy} onClick={() => run(() => downloadGameExcel(code))}>⬇ ดาวน์โหลดผล Excel</Button>
           <Button variant="cyan" onClick={() => navigate('/host')}>เปิดห้องใหม่</Button>
         </div>
@@ -182,6 +191,34 @@ export default function LiveHost() {
             </Button>
           </div>
         </div>
+      </Shell>
+    )
+  }
+
+  if (mode === 'racing') {
+    const total = questions.length
+    const racing = players
+      .map((player) => ({ ...player, total_score: distances[String(player.room_player_id)] ?? 0 }))
+      .filter((player) => player.connection_status === 'connected' || player.total_score > 0)
+      .sort((a, b) => b.total_score - a.total_score)
+    // ระยะเท่ากันได้อันดับเดียวกันระหว่างแข่ง ตอนจบ server ตัดสินด้วยเวลา
+    const rows = racing.map((player) => ({
+      ...player,
+      rank: racing.findIndex((other) => other.total_score === player.total_score) + 1,
+    }))
+
+    return (
+      <Shell title={`ห้อง ${code}`}>
+        <RaceTrack
+          racers={rows.map((row) => toRacer(row.room_player_id, row.player_name, row.total_score, total))}
+          chips={[`ผู้แข่ง ${connected.length} คน`, `เส้นชัย ${total} เมตร`]}
+        />
+        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
+          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+            🏁 จบเกม
+          </Button>
+        </div>
+        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="เมตร" /></div>
       </Shell>
     )
   }

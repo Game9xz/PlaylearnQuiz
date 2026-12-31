@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useStageScale } from '../game/GameStage'
 import ClassicScene from '../game/scenes/ClassicScene'
 import { assetUrl } from '../api/http'
@@ -29,10 +29,13 @@ interface Props {
   onAnswer?: (optionKey: string) => void
   feedback?: { correct: boolean; text: string } | null
   avatar?: string
+  modeName?: string
+  /** ฉากหลัง ไม่ส่ง = ฉาก classic */
+  scene?: ReactNode
 }
 
 export default function LiveStage({
-  question, totalQuestions, timeLeft, score, chips = [], selected, correct, onAnswer, feedback, avatar = '',
+  question, totalQuestions, timeLeft, score, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background,
 }: Props) {
   const { containerRef, scale, offset } = useStageScale(false)
   const image = assetUrl(question.image_url)
@@ -45,10 +48,10 @@ export default function LiveStage({
   return (
     <div className="game-stage" ref={containerRef}>
       <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
-        <ClassicScene state={scene} />
+        {background ?? <ClassicScene state={scene} />}
         <div className="game-hud">
           <div className="game-hud-bar">
-            <span className="game-hud-mode">Classic</span>
+            <span className="game-hud-mode">{modeName}</span>
             <span className={`game-hud-timer${timeLeft <= 5 ? ' is-low' : ''}`}>⏱ {timeLeft}s</span>
             <span className="game-hud-score">{score === undefined ? '' : `⭐ ${score}`}</span>
           </div>

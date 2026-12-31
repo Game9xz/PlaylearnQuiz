@@ -44,7 +44,7 @@ export interface PlayerSession {
   name: string
 }
 
-export const createRoom = (body: { set_id: string; game_mode: 'classic'; shuffle_questions: boolean }) =>
+export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing'; shuffle_questions: boolean }) =>
   api<{ room: RoomInfo }>('/api/rooms', { method: 'POST', body }).then((data) => data.room)
 
 export const getRoom = (code: string) =>

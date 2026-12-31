@@ -6,6 +6,7 @@ import { createSocket } from '../api/socket'
 import type { LiveQuestion, PlayerSession, Standing } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
 import Leaderboard from '../live/Leaderboard'
+import RacePlay from '../live/RacePlay'
 
 /** เก็บใน sessionStorage: refresh แล้วกลับเข้าเกมเดิมได้ และแต่ละแท็บเป็นผู้เล่นคนละคน */
 export const PLAYER_SESSION_KEY = 'playlearn_player_session'
@@ -23,12 +24,14 @@ interface Current {
   durationMs: number
 }
 
-/** หน้าผู้เล่น (classic) ไม่ต้องมีบัญชี */
+/** หน้าผู้เล่น (classic และ racing) ไม่ต้องมีบัญชี */
 export default function LivePlay() {
   const navigate = useNavigate()
   const [session] = useState(loadSession)
   const socketRef = useRef<Socket | null>(null)
-  const [joined, setJoined] = useState(false)
+  const [joinCount, setJoinCount] = useState(0)
+  const [mode, setMode] = useState('')
+  const [started, setStarted] = useState(false)
   const [current, setCurrent] = useState<Current | null>(null)
   const [selected, setSelected] = useState<string>()
   const [alreadyAnswered, setAlreadyAnswered] = useState(false)
@@ -65,7 +68,12 @@ export default function LivePlay() {
     socket.on('disconnect', (reason) => {
       if (reason !== 'io client disconnect') setError('การเชื่อมต่อหลุด กำลังต่อใหม่...')
     })
-    socket.on('room-joined', () => setJoined(true))
+    socket.on('room-joined', ({ player }: { player: { game_mode: string; status: string } }) => {
+      setMode(player.game_mode)
+      if (player.status === 'in_progress') setStarted(true)
+      setJoinCount((count) => count + 1)
+    })
+    socket.on('game-started', () => setStarted(true))
     socket.on('join-room-error', ({ message }) => leave(message))
     socket.on('kicked', () => leave('คุณถูกนำออกจากห้อง'))
     socket.on('room-closed', () => leave('ห้องนี้ถูกปิดแล้ว'))
@@ -122,7 +130,7 @@ export default function LivePlay() {
       {board ? (
         <div className="panel mode-results game-result">
           <h1 className="h1">จบเกมแล้ว!</h1>
-          <Leaderboard rows={board} currentId={session.roomPlayerId} />
+          <Leaderboard rows={board} currentId={session.roomPlayerId} unit={mode === 'racing' ? 'เมตร' : undefined} />
           <Button variant="cyan" onClick={() => navigate('/join')}>เข้าห้องอื่น</Button>
         </div>
       ) : (
@@ -133,7 +141,9 @@ export default function LivePlay() {
               <Button variant="light" onClick={() => navigate('/join')}>กลับหน้าเข้าห้อง</Button>
             </div>
           )}
-          {current ? (
+          {mode === 'racing' && socketRef.current ? (
+            <RacePlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+          ) : current ? (
             <>
               <LiveStage
                 question={current.question}
@@ -150,7 +160,7 @@ export default function LivePlay() {
           ) : (
             !error && (
               <div className="panel" style={{ textAlign: 'center', padding: 48 }}>
-                <h2 className="h2">{joined ? 'เข้าห้องแล้ว 🎉' : 'กำลังเข้าห้อง...'}</h2>
+                <h2 className="h2">{joinCount > 0 ? 'เข้าห้องแล้ว 🎉' : 'กำลังเข้าห้อง...'}</h2>
                 <p className="muted">⏳ รอครูเปิดคำถาม</p>
               </div>
             )
