@@ -3,7 +3,7 @@ import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { closeRoom, listRooms, type AdminRoom, type RoomStatus } from '../api/admin'
 import {
-  ConfirmDialog, formatDate, LoadState, MODE_LABELS, PAGE_SIZE, Pager, useLoad, useSearchPage, type PendingAction,
+  confirmAction, formatDate, LoadState, MODE_LABELS, PAGE_SIZE, Pager, useLoad, useSearchPage,
 } from './shared'
 
 const STATUS_LABELS: Record<RoomStatus, string> = {
@@ -18,10 +18,10 @@ export default function Rooms() {
   const [status, setStatus] = useState<RoomStatus | 'all'>('all')
   const load = useCallback(() => listRooms({ search, status, page, limit: PAGE_SIZE }), [search, status, page])
   const { data, error, reload } = useLoad(load)
-  const [action, setAction] = useState<PendingAction>()
 
   const askClose = (room: AdminRoom) => {
-    setAction({
+    let done = ''
+    void confirmAction({
       title: `ปิดห้อง ${room.room_code}`,
       detail: room.status === 'in_progress'
         ? 'เกมจะจบทันที ผู้เล่นจะเห็นผลคะแนน'
@@ -30,10 +30,10 @@ export default function Rooms() {
       danger: true,
       run: async (reason) => {
         await closeRoom(room.room_code, reason)
-        toast('ปิดห้องแล้ว')
+        done = 'ปิดห้องแล้ว'
         reload()
       },
-    })
+    }).then(() => { if (done) toast(done) })
   }
 
   return (
@@ -44,7 +44,7 @@ export default function Rooms() {
           <option value="all">ทุกสถานะ</option>
           {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        <input type="search" aria-label="ค้นหาห้อง" placeholder="ค้นหารหัสห้องหรือชื่อครู" value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} />
+        <input type="search" aria-label="ค้นหาห้อง" placeholder="ค้นหารหัสห้องหรือชื่อ User" value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} />
         <Button variant="light" size="sm" onClick={reload}>↻ รีเฟรช</Button>
       </div>
       <LoadState data={data} error={error} />
@@ -52,7 +52,7 @@ export default function Rooms() {
         <div className="admin-panel">
           <div className="admin-table-wrap">
             <table className="admin-table">
-              <thead><tr><th>รหัส</th><th>โหมด</th><th>ครู</th><th>ผู้เล่น (ออนไลน์)</th><th>สร้างเมื่อ</th><th>สถานะ</th><th /></tr></thead>
+              <thead><tr><th>รหัส</th><th>โหมด</th><th>User</th><th>ผู้เล่น (ออนไลน์)</th><th>สร้างเมื่อ</th><th>สถานะ</th><th /></tr></thead>
               <tbody>
                 {data.rooms.map((room) => (
                   <tr key={room.room_id}>
@@ -74,7 +74,6 @@ export default function Rooms() {
           <Pager page={page} total={data.total} onChange={setPage} />
         </div>
       )}
-      {action && <ConfirmDialog action={action} onClose={() => setAction(undefined)} />}
     </>
   )
 }

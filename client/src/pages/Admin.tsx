@@ -7,10 +7,10 @@ import Rooms from '../admin/Rooms'
 import '../admin/admin.css'
 
 const TABS = [
-  { id: 'overview', label: '📊 ภาพรวม', Page: Overview },
-  { id: 'teachers', label: '👩‍🏫 ครู', Page: Teachers },
-  { id: 'sets', label: '☰ ชุดคำถาม', Page: QuestionSets },
-  { id: 'rooms', label: '▶ ห้องเกม', Page: Rooms },
+  { id: 'overview', icon: '📊', label: 'ภาพรวม', Page: Overview },
+  { id: 'teachers', icon: '👩‍🏫', label: 'User', Page: Teachers },
+  { id: 'sets', icon: '☰', label: 'ชุดคำถาม', Page: QuestionSets },
+  { id: 'rooms', icon: '▶', label: 'ห้องเกม', Page: Rooms },
 ]
 
 /** หน้า super admin สิทธิ์จริงตรวจที่ server ทุก request */
@@ -23,23 +23,40 @@ export default function Admin() {
   if (!user?.isAdmin) return <Navigate to={user ? '/dashboard' : '/login'} replace />
   if (!current) return <Navigate to="/admin" replace />
 
+  const signOut = () => { logout(); navigate('/', { replace: true }) }
+
+  // ใช้ class เดียวกับ Sidebar ของครู จอเล็กจะย้ายไปเป็นแถบล่างเหมือนกัน
   return (
-    <div className="admin">
-      <header className="admin-header">
-        <strong>PlayLearn Admin</strong>
-        <nav>
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="sidebar-logo admin-logo">PlayLearn</div>
+        <div className="admin-role">ผู้ดูแลระบบ</div>
+        <nav className="sidebar-nav" aria-label="เมนูผู้ดูแล">
           {TABS.map((item) => (
-            <NavLink key={item.id} to={`/admin/${item.id}`} className={item.id === tab ? 'active' : ''}>{item.label}</NavLink>
+            <NavLink key={item.id} to={`/admin/${item.id}`} className={`sidebar-item ${item.id === tab ? 'active' : ''}`}>
+              <span className="sidebar-item-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </NavLink>
           ))}
+          {/* แถบล่างบนมือถือซ่อน footer จึงต้องมีปุ่มออกจากระบบในเมนูด้วย */}
+          <button type="button" className="sidebar-item admin-logout-mobile" onClick={signOut}>
+            <span className="sidebar-item-icon">🚪</span>
+            <span>ออกจากระบบ</span>
+          </button>
         </nav>
-        <div>
-          <span>{user.name}</span>
-          <button type="button" onClick={() => { logout(); navigate('/', { replace: true }) }}>ออกจากระบบ</button>
+        <div className="sidebar-footer">
+          <button type="button" className="sidebar-item admin-logout" onClick={signOut}>
+            <span className="sidebar-item-icon">🚪</span>
+            <span>ออกจากระบบ</span>
+          </button>
+          <div className="sidebar-user-info">{user.name}</div>
         </div>
-      </header>
-      <main className="admin-main">
-        <current.Page />
-      </main>
+      </aside>
+      <div className="main-wrapper admin">
+        <main className="admin-main">
+          <current.Page />
+        </main>
+      </div>
     </div>
   )
 }

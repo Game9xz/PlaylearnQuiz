@@ -137,6 +137,7 @@ export default function Banks() {
       id: crypto.randomUUID(),
       title: `${bank.title} (สำเนา)`,
       author: user?.name ?? bank.author,
+      isPublic: false,
       plays: 0,
       editedAt: Date.now(),
       verified: false,
@@ -156,6 +157,7 @@ export default function Banks() {
       id: crypto.randomUUID(),
       title: `${dialog.bank.title} + ${target.title}`,
       author: user?.name ?? dialog.bank.author,
+      isPublic: false,
       questions: [...dialog.bank.questions, ...target.questions],
       plays: 0,
       editedAt: Date.now(),
@@ -240,6 +242,7 @@ export default function Banks() {
                 <div className="set-card-title">{bank.title}</div>
                 <div className="set-card-plays">{bank.plays.toLocaleString()} Plays</div>
                 <div className="set-card-edited">{timeAgo(bank.editedAt)}</div>
+                {bank.blocked && <div className="set-card-blocked">✕ ถูกแอดมินถอด ใช้เล่นไม่ได้</div>}
               </div>
               <div className="set-card-actions">
                 <button
@@ -267,7 +270,7 @@ export default function Banks() {
                   </button>
                   {openMenuId === bank.id && (
                     <div className="set-more-menu">
-                      {MORE_MENU.map((item) => (
+                      {MORE_MENU.filter((item) => !bank.blocked || item.key === 'share').map((item) => (
                         <button
                           key={item.key}
                           className="set-more-item"
@@ -285,12 +288,14 @@ export default function Banks() {
                 <button
                   className="set-footer-btn set-assign"
                   onClick={() => navigate(`/assign/${bank.id}`)}
+                  disabled={bank.blocked}
                 >
                   <span style={{ marginRight: 6 }}>📄</span>Assign
                 </button>
                 <button
                   className="set-footer-btn set-host"
                   onClick={() => navigate('/host')}
+                  disabled={bank.blocked}
                 >
                   <span style={{ marginRight: 6 }}>▶</span>Host
                 </button>
@@ -338,11 +343,11 @@ export default function Banks() {
                   รวม "{dialog.bank.title}" ({dialog.bank.questions.length} ข้อ) กับชุดคำถามที่เลือก
                 </p>
                 <div className="set-merge-list">
-                  {banks.filter((b) => b.id !== dialog.bank.id).length === 0 ? (
+                  {banks.filter((b) => b.id !== dialog.bank.id && !b.blocked).length === 0 ? (
                     <p className="muted">ไม่มีชุดคำถามอื่นให้รวม</p>
                   ) : (
                     banks
-                      .filter((b) => b.id !== dialog.bank.id)
+                      .filter((b) => b.id !== dialog.bank.id && !b.blocked)
                       .map((b) => (
                         <label key={b.id} className={mergeTargetId === b.id ? 'chosen' : ''}>
                           <input

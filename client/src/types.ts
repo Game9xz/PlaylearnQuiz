@@ -40,6 +40,8 @@ export interface QuestionBank {
   author: string
   questions: Question[]
   isPublic: boolean
+  /** admin ถอดไว้: แก้และลบได้ แต่นำไปเล่น สั่งการบ้าน คัดลอก หรือรวมไม่ได้ */
+  blocked?: boolean
   plays: number
   cover?: string
   verified?: boolean

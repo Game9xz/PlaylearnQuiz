@@ -1,5 +1,6 @@
 /** ของที่ทุกแท็บของหน้า admin ใช้ร่วมกัน */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import Swal from 'sweetalert2'
 import Button from '../components/Button'
 import { errorMessage } from '../api/http'
 
@@ -100,34 +101,30 @@ export interface PendingAction {
   run: (reason: string) => Promise<void>
 }
 
-/** ยืนยันก่อนระงับ/ถอด/ปิด เหตุผลจะถูกเก็บใน admin_logs */
-export function ConfirmDialog({ action, onClose }: { action: PendingAction; onClose: () => void }) {
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const confirm = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await action.run(reason.trim())
-      onClose()
-    } catch (problem) {
-      setError(errorMessage(problem))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog title={action.title} onClose={onClose}>
-      <p>{action.detail}</p>
-      <label className="h3" htmlFor="admin-reason">เหตุผล (ไม่บังคับ)</label>
-      <input id="admin-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      <div className="admin-dialog-actions">
-        <Button variant="light" onClick={onClose}>ยกเลิก</Button>
-        <Button variant={action.danger ? 'danger' : 'cyan'} disabled={busy} onClick={confirm}>{action.confirmLabel}</Button>
-      </div>
-    </Dialog>
-  )
+/** ยืนยันก่อนระงับ/ถอด/ปิด เหตุผลจะถูกเก็บใน admin_logs ถ้าทำไม่สำเร็จกล่องจะค้างไว้ให้ลองใหม่ */
+export async function confirmAction(action: PendingAction): Promise<void> {
+  await Swal.fire({
+    title: action.title,
+    text: action.detail,
+    icon: action.danger ? 'warning' : 'question',
+    input: 'text',
+    inputLabel: 'เหตุผล (ไม่บังคับ)',
+    inputAttributes: { maxlength: '500' },
+    showCancelButton: true,
+    confirmButtonText: action.confirmLabel,
+    cancelButtonText: 'ยกเลิก',
+    confirmButtonColor: action.danger ? '#e5484d' : '#01a3a4',
+    reverseButtons: true,
+    showLoaderOnConfirm: true,
+    allowOutsideClick: () => !Swal.isLoading(),
+    preConfirm: async (reason: string) => {
+      try {
+        await action.run(reason.trim())
+      } catch (problem) {
+        Swal.showValidationMessage(errorMessage(problem))
+        return false
+      }
+      return true
+    },
+  })
 }

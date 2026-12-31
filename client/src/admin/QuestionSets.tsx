@@ -4,7 +4,7 @@ import { useToast } from '../components/Toast'
 import { assetUrl, errorMessage } from '../api/http'
 import { getSet, listSets, setSetBlocked, type AdminSet, type AdminSetDetail, type SetFilter } from '../api/admin'
 import {
-  ConfirmDialog, Dialog, formatDate, LoadState, PAGE_SIZE, Pager, useLoad, useSearchPage, type PendingAction,
+  confirmAction, Dialog, formatDate, LoadState, PAGE_SIZE, Pager, useLoad, useSearchPage,
 } from './shared'
 
 export default function QuestionSets() {
@@ -14,7 +14,6 @@ export default function QuestionSets() {
   const load = useCallback(() => listSets({ search, filter, page, limit: PAGE_SIZE }), [search, filter, page])
   const { data, error, reload } = useLoad(load)
   const [detail, setDetail] = useState<AdminSetDetail>()
-  const [action, setAction] = useState<PendingAction>()
 
   const open = (set: AdminSet) => {
     getSet(set.set_id)
@@ -24,19 +23,20 @@ export default function QuestionSets() {
 
   const askBlock = (set: AdminSet) => {
     const block = !set.is_blocked
-    setAction({
+    let done = ''
+    void confirmAction({
       title: block ? `ถอด “${set.title}”` : `ปลดล็อก “${set.title}”`,
       detail: block
-        ? 'ชุดคำถามจะถูกเอาออกจากสาธารณะ และเจ้าของเปิดสาธารณะเองไม่ได้จนกว่าจะปลดล็อก'
-        : 'เจ้าของจะเปิดเป็นสาธารณะได้อีกครั้ง (ระบบไม่เปิดให้อัตโนมัติ)',
+        ? 'ชุดคำถามจะถูกเอาออกจากสาธารณะ และเจ้าของนำไปเปิดห้อง สั่งการบ้าน หรือคัดลอกไม่ได้จนกว่าจะปลดล็อก'
+        : 'เจ้าของจะใช้ชุดนี้ได้อีกครั้ง (ระบบไม่เปิดเป็นสาธารณะให้อัตโนมัติ)',
       confirmLabel: block ? 'ถอดชุดคำถาม' : 'ปลดล็อก',
       danger: block,
       run: async (reason) => {
         await setSetBlocked(set.set_id, block, reason)
-        toast(block ? 'ถอดชุดคำถามแล้ว' : 'ปลดล็อกแล้ว')
+        done = block ? 'ถอดชุดคำถามแล้ว' : 'ปลดล็อกแล้ว'
         reload()
       },
-    })
+    }).then(() => { if (done) toast(done) })
   }
 
   return (
@@ -48,7 +48,7 @@ export default function QuestionSets() {
           <option value="public">สาธารณะ</option>
           <option value="blocked">ถูกถอด</option>
         </select>
-        <input type="search" aria-label="ค้นหาชุดคำถาม" placeholder="ค้นหาชื่อชุดหรือชื่อครู" value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} />
+        <input type="search" aria-label="ค้นหาชุดคำถาม" placeholder="ค้นหาชื่อชุดหรือชื่อ User" value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} />
       </div>
       <LoadState data={data} error={error} />
       {data && (
@@ -105,7 +105,6 @@ export default function QuestionSets() {
           </ol>
         </Dialog>
       )}
-      {action && <ConfirmDialog action={action} onClose={() => setAction(undefined)} />}
     </>
   )
 }

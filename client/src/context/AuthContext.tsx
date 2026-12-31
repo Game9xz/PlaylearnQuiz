@@ -1,21 +1,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, AUTH_EXPIRED_EVENT, setToken } from '../api/http'
+import { api, AUTH_EXPIRED_EVENT, getToken, setToken } from '../api/http'
 import { clearServerBanks, refreshServerBanks, usesServerBanks } from '../utils/questionBanks'
 import type { Role, User } from '../types'
 
-interface TeacherResponse {
+interface AuthResponse {
   token: string
   user: { user_id: number | string; username: string; email: string; role?: string }
 }
 
 interface AuthContextValue {
   user: User | null
-  /** บัญชีในเครื่อง (นักเรียน) */
-  login: (name: string, pin: string) => boolean
-  /** บัญชีครูบน server คืนค่า true ถ้าเป็น super admin */
-  loginTeacher: (email: string, password: string) => Promise<boolean>
-  registerTeacher: (data: { username: string; email: string; password: string; dateOfBirth: string; school?: string }) => Promise<void>
-  signup: (data: { name: string; email: string; dateOfBirth: string; role: Role; school?: string; subject?: string; studentId?: string; pin: string }) => void
+  /** บัญชีบน server (ครู นักเรียน และ admin) คืนค่า true ถ้าเป็น super admin */
+  login: (email: string, password: string) => Promise<boolean>
+  register: (data: { username: string; email: string; password: string; role: Role; dateOfBirth: string; school?: string; studentId?: string }) => Promise<void>
   updateUser: (updates: Partial<Pick<User, 'name' | 'email' | 'role' | 'pin'>>) => boolean
   deleteAccount: () => void
   logout: () => void
@@ -78,6 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, expire)
   }, [])
 
+  // บัญชีที่ถูกระงับหรือ token หมดอายุ: api() จะส่ง event ให้ออกจากระบบเอง
+  useEffect(() => {
+    if (getToken()) api('/api/auth/me').catch(() => {})
+  }, [])
+
   const userName = user?.name
   useEffect(() => {
     if (userName && usesServerBanks()) {
@@ -85,12 +87,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [userName])
 
-  const startTeacherSession = (data: TeacherResponse, extra: Partial<User> = {}) => {
-    const id = `teacher_${data.user.user_id}`
+  const startSession = (data: AuthResponse, extra: Partial<User> = {}) => {
+    const serverRole: Role = data.user.role === 'student' ? 'student' : 'teacher'
+    const id = `${serverRole}_${data.user.user_id}`
     const users = loadUsers()
     const saved = users.find((u) => u.id === id)
     // coins, วันเกิด ฯลฯ ยังเก็บในเครื่อง
-    const teacher: User = {
+    const account: User = {
       joinedAt: new Date().toISOString(),
       coins: 50,
       ...saved,
@@ -98,52 +101,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       id,
       name: data.user.username,
       email: data.user.email,
-      role: saved?.role ?? 'teacher',
+      role: saved?.role ?? serverRole,
       pin: '',
       isAdmin: data.user.role === 'super_admin',
     }
-    saveUsers([...users.filter((u) => u.id !== id), teacher])
+    saveUsers([...users.filter((u) => u.id !== id), account])
     clearServerBanks()
-    setToken(data.token)
-    persist(teacher)
+    setToken(data.token, serverRole === 'student')
+    persist(account)
   }
 
-  const loginTeacher: AuthContextValue['loginTeacher'] = async (email, password) => {
-    const data = await api<TeacherResponse>('/api/auth/login', { method: 'POST', body: { email, password } })
-    startTeacherSession(data)
+  const login: AuthContextValue['login'] = async (email, password) => {
+    const data = await api<AuthResponse>('/api/auth/login', { method: 'POST', body: { email, password } })
+    startSession(data)
     return data.user.role === 'super_admin'
   }
 
-  const registerTeacher: AuthContextValue['registerTeacher'] = async ({ username, email, password, dateOfBirth, school }) => {
-    const data = await api<TeacherResponse>('/api/auth/register', { method: 'POST', body: { username, email, password } })
-    startTeacherSession(data, { dateOfBirth, school })
+  const register: AuthContextValue['register'] = async ({ username, email, password, role, ...extra }) => {
+    const data = await api<AuthResponse>('/api/auth/register', { method: 'POST', body: { username, email, password, role } })
+    startSession(data, extra)
   }
 
   const persist = (u: User | null) => {
     if (u) localStorage.setItem(STORAGE_KEY, JSON.stringify(u))
     else localStorage.removeItem(STORAGE_KEY)
     setUser(u)
-  }
-
-  const signup: AuthContextValue['signup'] = (data) => {
-    const users = loadUsers()
-    const newUser: User = {
-      id: crypto.randomUUID(),
-      name: data.name,
-      role: data.role,
-      email: data.email,
-      joinedAt: new Date().toISOString(),
-      dateOfBirth: data.dateOfBirth,
-      school: data.school,
-      subject: data.subject,
-      studentId: data.studentId,
-      pin: data.pin,
-      coins: 50,
-    }
-    users.push(newUser)
-    saveUsers(users)
-    setToken(null)
-    persist(newUser)
   }
 
   const updateUser: AuthContextValue['updateUser'] = (updates) => {
@@ -181,23 +163,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persist(null)
   }
 
-  const login: AuthContextValue['login'] = (name, pin) => {
-    const users = loadUsers()
-    const found = users.find((u) => u.name === name && u.pin === pin)
-    if (found) {
-      const joinedUser = ensureJoinedAt(found)
-      if (joinedUser !== found) {
-        saveUsers(users.map((savedUser) =>
-          savedUser.id === joinedUser.id ? joinedUser : savedUser,
-        ))
-      }
-      setToken(null)
-      persist(joinedUser)
-      return true
-    }
-    return false
-  }
-
   const logout = () => {
     setToken(null)
     clearServerBanks()
@@ -222,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, loginTeacher, registerTeacher, signup, updateUser, deleteAccount, logout, addCoins, spendCoins }}>
+    <AuthContext.Provider value={{ user, login, register, updateUser, deleteAccount, logout, addCoins, spendCoins }}>
       {children}
     </AuthContext.Provider>
   )

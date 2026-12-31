@@ -16,6 +16,7 @@ export interface Teacher {
   user_id: string
   username: string
   email: string
+  role: 'teacher' | 'student'
   is_active: boolean
   created_at: string
 }
@@ -84,6 +85,9 @@ export const setTeacherStatus = (id: string, is_active: boolean, reason: string)
     method: 'PATCH',
     body: { is_active, reason: reason || undefined },
   })
+
+export const deleteUser = (id: string, reason: string) =>
+  api(`/api/admin/users/${id}`, { method: 'DELETE', body: { reason: reason || undefined } })
 
 export const listSets = (params: ListParams & { filter: SetFilter }) =>
   api<{ total: number; question_sets: AdminSet[] }>(`/api/admin/question-sets?${query(params)}`)

@@ -17,7 +17,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Signup() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { signup, registerTeacher } = useAuth()
+  const { register } = useAuth()
   const { toast } = useToast()
 
   const role = ((location.state as { role?: Role } | null)?.role ?? 'teacher') as Role
@@ -29,7 +29,6 @@ export default function Signup() {
   const [name, setName] = useState('')
   const [school, setSchool] = useState('')
   const [studentId, setStudentId] = useState('')
-  const [pin, setPin] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -84,7 +83,7 @@ export default function Signup() {
   const birthDateValue = () =>
     `${birthDate.year}-${birthDate.month.padStart(2, '0')}-${birthDate.day.padStart(2, '0')}`
 
-  const submitTeacher = async () => {
+  const submit = async () => {
     if (name.trim().length < 3 || name.trim().length > 50) {
       toast('ชื่อผู้ใช้ต้องมี 3–50 ตัวอักษร')
       return
@@ -95,12 +94,14 @@ export default function Signup() {
     }
     setBusy(true)
     try {
-      await registerTeacher({
+      await register({
         username: name.trim(),
         email: email.trim().toLowerCase(),
         password,
+        role: isTeacher ? 'teacher' : 'student',
         dateOfBirth: birthDateValue(),
-        school: school.trim() || undefined,
+        school: isTeacher ? school.trim() || undefined : undefined,
+        studentId: isTeacher ? undefined : studentId.trim() || undefined,
       })
       toast('สมัครสำเร็จ! ได้รับ 50 🪙')
       navigate('/dashboard', { replace: true })
@@ -108,31 +109,6 @@ export default function Signup() {
       toast(errorMessage(error))
       setBusy(false)
     }
-  }
-
-  const submit = () => {
-    if (isTeacher) {
-      void submitTeacher()
-      return
-    }
-    if (!name.trim()) {
-      toast('กรุณากรอกชื่อ')
-      return
-    }
-    if (pin.length !== 4) {
-      toast('PIN ต้องเป็นตัวเลข 4 หลัก')
-      return
-    }
-    signup({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      dateOfBirth: birthDateValue(),
-      role,
-      studentId: studentId.trim() || undefined,
-      pin,
-    })
-    toast('สมัครสำเร็จ! ได้รับ 50 🪙')
-    navigate('/dashboard', { replace: true })
   }
 
   return (
@@ -261,7 +237,6 @@ export default function Signup() {
                   </div>
                 )}
 
-                {isTeacher ? (
                 <div>
                   <label className="h3" htmlFor="signup-password">รหัสผ่าน (อย่างน้อย 8 ตัว)</label>
                   <input
@@ -273,24 +248,6 @@ export default function Signup() {
                     placeholder="••••••••"
                   />
                 </div>
-                ) : (
-                <div>
-                  <label className="h3">สร้าง PIN 4 หลัก</label>
-                  <input
-                    className="pin-input"
-                    type="password"
-                    maxLength={4}
-                    inputMode="numeric"
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                    placeholder="••••"
-                    style={{ textAlign: 'center', letterSpacing: '0.6em', fontSize: 22 }}
-                  />
-                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '8px 0 0', fontWeight: 700 }}>
-                    ใช้ PIN นี้ในการเข้าสู่ระบบครั้งหน้า
-                  </p>
-                </div>
-                )}
               </>
             )}
           </div>
@@ -301,7 +258,7 @@ export default function Signup() {
               variant="primary"
               size="lg"
               block
-              onClick={step < 3 ? continueToNextStep : submit}
+              onClick={step < 3 ? continueToNextStep : () => { void submit() }}
               disabled={busy}
               style={{ background: accent.btn }}
             >
