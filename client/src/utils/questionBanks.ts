@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react'
+import { fetchBanks, pushBank, removeBank } from '../api/questionSets'
+import { getToken } from '../api/http'
 import { MOCK_BANKS } from '../data/mockData'
 import type { Answer, Question, QuestionBank } from '../types'
 
@@ -58,7 +61,84 @@ function writeDeletedIds(ids: string[]): void {
   localStorage.setItem(DELETED_KEY, JSON.stringify(ids))
 }
 
+/* ===== ครูที่ login กับ server: ชุดคำถามอยู่บน server เก็บ cache ไว้ให้อ่านแบบ sync ===== */
+const SERVER_KEY = 'playlearn_server_banks'
+const listeners = new Set<() => void>()
+let serverBanks: QuestionBank[] | null = null
+
+export const usesServerBanks = () => Boolean(getToken())
+
+function readServerCache(): QuestionBank[] {
+  if (serverBanks) return serverBanks
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SERVER_KEY) || '[]')
+    serverBanks = Array.isArray(parsed) ? parsed.filter(isQuestionBank) : []
+  } catch {
+    serverBanks = []
+  }
+  return serverBanks
+}
+
+function writeServerCache(banks: QuestionBank[]) {
+  serverBanks = banks
+  try {
+    localStorage.setItem(SERVER_KEY, JSON.stringify(banks))
+  } catch {
+    /* พื้นที่เต็ม: ใช้ cache ในหน่วยความจำต่อ */
+  }
+  listeners.forEach((listener) => listener())
+}
+
+export function clearServerBanks(): void {
+  writeServerCache([])
+  localStorage.removeItem(SERVER_KEY)
+}
+
+export async function refreshServerBanks(author: string): Promise<void> {
+  const token = getToken()
+  if (!token) return
+  const banks = await fetchBanks(author)
+  // ออกจากระบบหรือเปลี่ยนบัญชีระหว่างโหลด ให้ทิ้งผลลัพธ์
+  if (getToken() === token) writeServerCache(banks)
+}
+
+export async function saveServerBank(bank: QuestionBank, onProgress?: (bank: QuestionBank) => void): Promise<void> {
+  const previous = readServerCache().find((item) => item.id === bank.id)
+  try {
+    await pushBank(bank, previous, onProgress)
+  } finally {
+    await refreshServerBanks(bank.author).catch(() => {})
+  }
+}
+
+export async function deleteServerBank(id: string): Promise<void> {
+  await removeBank(id)
+  writeServerCache(readServerCache().filter((bank) => bank.id !== id))
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+let localSnapshot: { key: string; banks: QuestionBank[] } = { key: '', banks: [] }
+function snapshot(): QuestionBank[] {
+  if (usesServerBanks()) return readServerCache()
+  // useSyncExternalStore ต้องได้ array ตัวเดิมถ้าข้อมูลไม่เปลี่ยน
+  const key = `${localStorage.getItem(STORAGE_KEY)}|${localStorage.getItem(DELETED_KEY)}`
+  if (key !== localSnapshot.key) localSnapshot = { key, banks: getQuestionBanks() }
+  return localSnapshot.banks
+}
+
+/** ใช้ในหน้าที่ต้อง render ใหม่เมื่อโหลดจาก server เสร็จ */
+export function useQuestionBanks(): QuestionBank[] {
+  return useSyncExternalStore(subscribe, snapshot)
+}
+
 export function getQuestionBanks(): QuestionBank[] {
+  if (usesServerBanks()) return readServerCache()
   const deleted = new Set(readDeletedIds())
   const savedBanks = readSavedBanks()
   const savedById = new Map(savedBanks.map((bank) => [bank.id, bank]))

@@ -1,0 +1,143 @@
+import { api, assetUrl } from './http'
+import type { Question, QuestionBank } from '../types'
+
+export const DEFAULT_COVER = 'linear-gradient(135deg,#00d2d3,#01a3a4)'
+/** server ยังไม่เก็บรูปหน้าปก จึงเก็บไว้ในเครื่อง */
+const COVERS_KEY = 'playlearn_set_covers'
+const KEYS = ['A', 'B', 'C', 'D'] as const
+
+interface ServerSet {
+  set_id: number | string
+  title: string
+  description: string | null
+  is_public: boolean
+  updated_at: string
+}
+
+interface ServerQuestion {
+  question_id: number | string
+  question_text: string
+  image_url: string | null
+  time_limit: number
+  options: { option_id: number | string; option_text: string; is_correct: boolean }[]
+}
+
+function readCovers(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(COVERS_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+
+const toQuestion = (q: ServerQuestion): Question => ({
+  id: String(q.question_id),
+  text: q.question_text,
+  image: assetUrl(q.image_url),
+  timeLimit: q.time_limit,
+  type: 'multiple-choice',
+  answers: q.options.map((o) => ({ id: String(o.option_id), text: o.option_text, correct: o.is_correct })),
+})
+
+export async function fetchBanks(author: string): Promise<QuestionBank[]> {
+  const { questionSets } = await api<{ questionSets: ServerSet[] }>('/api/question-sets')
+  const covers = readCovers()
+  return Promise.all(
+    questionSets.map(async (set) => {
+      const { questions } = await api<{ questions: ServerQuestion[] }>(`/api/question-sets/${set.set_id}/questions`)
+      return {
+        id: String(set.set_id),
+        title: set.title,
+        description: set.description ?? '',
+        author,
+        isPublic: set.is_public,
+        plays: 0,
+        cover: covers[String(set.set_id)] ?? DEFAULT_COVER,
+        editedAt: Date.parse(set.updated_at),
+        questions: questions.map(toQuestion),
+      }
+    }),
+  )
+}
+
+/** คืนข้อความแจ้งถ้าชุดคำถามมีข้อที่ server ไม่รับ */
+export function validateBank(bank: QuestionBank): string | null {
+  if (bank.title.trim().length > 150) return 'ชื่อชุดคำถามยาวเกิน 150 ตัวอักษร'
+  for (const [index, q] of bank.questions.entries()) {
+    const label = `ข้อ ${index + 1}`
+    if (!q.text.trim()) return `${label}: ยังไม่ได้พิมพ์คำถาม`
+    if (q.type === 'fill-blank') return `${label}: ยังไม่รองรับแบบเติมคำ`
+    if (q.answers.length !== 4 || q.answers.some((a) => !a.text.trim())) return `${label}: ต้องมีตัวเลือกครบ 4 ข้อ`
+    if (q.answers.filter((a) => a.correct).length !== 1) return `${label}: ต้องมีคำตอบที่ถูก 1 ข้อ`
+    if (!Number.isInteger(q.timeLimit) || q.timeLimit < 5 || q.timeLimit > 300) return `${label}: เวลาต้องอยู่ระหว่าง 5–300 วินาที`
+  }
+  return null
+}
+
+const toBody = (q: Question) => ({
+  question_text: q.text.trim(),
+  time_limit: q.timeLimit,
+  options: q.answers.map((a, i) => ({ option_key: KEYS[i], option_text: a.text.trim(), is_correct: a.correct })),
+})
+
+/**
+ * บันทึกชุดคำถาม: previous = ของเดิมบน server (undefined = สร้างใหม่)
+ * onProgress ได้ id จาก server ทันทีที่สร้าง กดบันทึกซ้ำหลังพลาดกลางทางจะไม่สร้างซ้ำ
+ */
+export async function pushBank(
+  bank: QuestionBank,
+  previous: QuestionBank | undefined,
+  onProgress?: (bank: QuestionBank) => void,
+): Promise<string> {
+  const body = { title: bank.title.trim(), description: bank.description.trim(), is_public: bank.isPublic }
+  let id = previous?.id
+  if (id) {
+    await api(`/api/question-sets/${id}`, { method: 'PUT', body })
+  } else {
+    const data = await api<{ questionSet: ServerSet }>('/api/question-sets', { method: 'POST', body })
+    id = String(data.questionSet.set_id)
+  }
+
+  const current: QuestionBank = { ...bank, id, questions: [...bank.questions] }
+  onProgress?.({ ...current })
+
+  if (bank.cover) {
+    try {
+      localStorage.setItem(COVERS_KEY, JSON.stringify({ ...readCovers(), [id]: bank.cover }))
+    } catch {
+      /* พื้นที่เต็ม: ข้ามรูปหน้าปก */
+    }
+  }
+
+  const old = new Map((previous?.questions ?? []).map((q) => [q.id, q]))
+  const kept = new Set(bank.questions.map((q) => q.id))
+  for (const q of old.values()) {
+    if (!kept.has(q.id)) await api(`/api/question-sets/${id}/questions/${q.id}`, { method: 'DELETE' })
+  }
+
+  for (const [index, q] of bank.questions.entries()) {
+    const before = old.get(q.id)
+    let questionId = q.id
+    if (!before) {
+      const data = await api<{ question: ServerQuestion }>(`/api/question-sets/${id}/questions`, { method: 'POST', body: toBody(q) })
+      questionId = String(data.question.question_id)
+      current.questions[index] = { ...q, id: questionId }
+      onProgress?.({ ...current, questions: [...current.questions] })
+    } else if (JSON.stringify(toBody(q)) !== JSON.stringify(toBody(before))) {
+      await api(`/api/question-sets/${id}/questions/${q.id}`, { method: 'PUT', body: toBody(q) })
+    }
+
+    const imagePath = `/api/question-sets/${id}/questions/${questionId}/image`
+    if (q.image && q.image !== before?.image) {
+      // ใช้ได้ทั้ง data URL (รูปใหม่) และ URL จาก server (คัดลอก/รวมชุด)
+      const blob = await (await fetch(q.image)).blob()
+      await api(imagePath, { method: 'PUT', body: blob })
+    } else if (!q.image && before?.image) {
+      await api(imagePath, { method: 'DELETE' })
+    }
+  }
+
+  return id
+}
+
+export const removeBank = (id: string) => api(`/api/question-sets/${id}`, { method: 'DELETE' })

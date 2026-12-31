@@ -1,9 +1,20 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { api, AUTH_EXPIRED_EVENT, setToken } from '../api/http'
+import { clearServerBanks, refreshServerBanks, usesServerBanks } from '../utils/questionBanks'
 import type { Role, User } from '../types'
+
+interface TeacherResponse {
+  token: string
+  user: { user_id: number | string; username: string; email: string; role?: string }
+}
 
 interface AuthContextValue {
   user: User | null
+  /** บัญชีในเครื่อง (นักเรียน) */
   login: (name: string, pin: string) => boolean
+  /** บัญชีครูบน server คืนค่า true ถ้าเป็น super admin */
+  loginTeacher: (email: string, password: string) => Promise<boolean>
+  registerTeacher: (data: { username: string; email: string; password: string; dateOfBirth: string; school?: string }) => Promise<void>
   signup: (data: { name: string; email: string; dateOfBirth: string; role: Role; school?: string; subject?: string; studentId?: string; pin: string }) => void
   updateUser: (updates: Partial<Pick<User, 'name' | 'email' | 'role' | 'pin'>>) => boolean
   deleteAccount: () => void
@@ -34,27 +45,79 @@ function ensureJoinedAt(user: User): User {
   return { ...user, joinedAt: new Date().toISOString() }
 }
 
+// อ่านตั้งแต่ render แรก ไม่อย่างนั้น refresh หน้าที่ต้อง login จะเด้งกลับหน้าแรก
+function loadCurrentUser(): User | null {
+  const stored = localStorage.getItem(STORAGE_KEY)
+  if (!stored) return null
+  try {
+    const parsedUser = JSON.parse(stored) as User
+    const loadedUser = ensureJoinedAt(parsedUser)
+    if (loadedUser !== parsedUser) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedUser))
+      saveUsers(loadUsers().map((savedUser) =>
+        savedUser.id === loadedUser.id ? { ...savedUser, joinedAt: loadedUser.joinedAt } : savedUser,
+      ))
+    }
+    return loadedUser
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<User | null>(loadCurrentUser)
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored) {
-      try {
-        const parsedUser = JSON.parse(stored) as User
-        const loadedUser = ensureJoinedAt(parsedUser)
-        if (loadedUser !== parsedUser) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(loadedUser))
-          saveUsers(loadUsers().map((savedUser) =>
-            savedUser.id === loadedUser.id ? { ...savedUser, joinedAt: loadedUser.joinedAt } : savedUser,
-          ))
-        }
-        setUser(loadedUser)
-      } catch {
-        /* ignore */
-      }
+    const expire = () => {
+      setToken(null)
+      clearServerBanks()
+      localStorage.removeItem(STORAGE_KEY)
+      setUser(null)
     }
+    window.addEventListener(AUTH_EXPIRED_EVENT, expire)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, expire)
   }, [])
+
+  const userName = user?.name
+  useEffect(() => {
+    if (userName && usesServerBanks()) {
+      refreshServerBanks(userName).catch((error) => console.error('โหลดชุดคำถามไม่ได้', error))
+    }
+  }, [userName])
+
+  const startTeacherSession = (data: TeacherResponse, extra: Partial<User> = {}) => {
+    const id = `teacher_${data.user.user_id}`
+    const users = loadUsers()
+    const saved = users.find((u) => u.id === id)
+    // coins, วันเกิด ฯลฯ ยังเก็บในเครื่อง
+    const teacher: User = {
+      joinedAt: new Date().toISOString(),
+      coins: 50,
+      ...saved,
+      ...extra,
+      id,
+      name: data.user.username,
+      email: data.user.email,
+      role: saved?.role ?? 'teacher',
+      pin: '',
+      isAdmin: data.user.role === 'super_admin',
+    }
+    saveUsers([...users.filter((u) => u.id !== id), teacher])
+    clearServerBanks()
+    setToken(data.token)
+    persist(teacher)
+  }
+
+  const loginTeacher: AuthContextValue['loginTeacher'] = async (email, password) => {
+    const data = await api<TeacherResponse>('/api/auth/login', { method: 'POST', body: { email, password } })
+    startTeacherSession(data)
+    return data.user.role === 'super_admin'
+  }
+
+  const registerTeacher: AuthContextValue['registerTeacher'] = async ({ username, email, password, dateOfBirth, school }) => {
+    const data = await api<TeacherResponse>('/api/auth/register', { method: 'POST', body: { username, email, password } })
+    startTeacherSession(data, { dateOfBirth, school })
+  }
 
   const persist = (u: User | null) => {
     if (u) localStorage.setItem(STORAGE_KEY, JSON.stringify(u))
@@ -79,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     users.push(newUser)
     saveUsers(users)
+    setToken(null)
     persist(newUser)
   }
 
@@ -127,13 +191,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           savedUser.id === joinedUser.id ? joinedUser : savedUser,
         ))
       }
+      setToken(null)
       persist(joinedUser)
       return true
     }
     return false
   }
 
-  const logout = () => persist(null)
+  const logout = () => {
+    setToken(null)
+    clearServerBanks()
+    persist(null)
+  }
 
   const addCoins: AuthContextValue['addCoins'] = (amount) => {
     if (!user || !Number.isFinite(amount) || amount <= 0) return
@@ -153,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, updateUser, deleteAccount, logout, addCoins, spendCoins }}>
+    <AuthContext.Provider value={{ user, login, loginTeacher, registerTeacher, signup, updateUser, deleteAccount, logout, addCoins, spendCoins }}>
       {children}
     </AuthContext.Provider>
   )

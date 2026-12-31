@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
-import { getQuestionBanks } from '../utils/questionBanks'
+import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
+import PublicLibrary from '../library/PublicLibrary'
 import type { QuestionBank } from '../types'
 import StudentHome from './StudentHome'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
@@ -33,11 +34,12 @@ export function Discover() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const banks = useQuestionBanks()
   const [favoriteIds, setFavoriteIds] = useState<string[]>(getFavoriteBankIds)
   const refreshFavorites = useCallback(() => setFavoriteIds(getFavoriteBankIds()), [])
   useEffect(() => addFavoriteChangeListener(refreshFavorites), [refreshFavorites])
 
-  const filtered = getQuestionBanks().filter((b) =>
+  const filtered = banks.filter((b) =>
     b.title.toLowerCase().includes(query.toLowerCase()),
   )
 
@@ -62,7 +64,7 @@ export function Discover() {
         <button className="discover-search-btn">🔍</button>
       </div>
 
-      <h2 className="h2">📚 แนะนำชุดคำถาม</h2>
+      <h2 className="h2">{usesServerBanks() ? '📚 ชุดคำถามของฉัน' : '📚 แนะนำชุดคำถาม'}</h2>
       <div className="discover-grid">
         {filtered.map((bank) => (
           <BankCard
@@ -74,6 +76,7 @@ export function Discover() {
           />
         ))}
       </div>
+      {usesServerBanks() && <PublicLibrary />}
     </Shell>
   )
 }

@@ -4,6 +4,8 @@ export interface User {
   id: string
   name: string
   role: Role
+  /** super admin ของ server */
+  isAdmin?: boolean
   email?: string
   joinedAt?: string
   dateOfBirth?: string

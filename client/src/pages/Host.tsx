@@ -4,7 +4,10 @@ import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
 import { GAME_MODES, BLOOK_SKINS } from '../data/mockData'
-import { getQuestionBanks } from '../utils/questionBanks'
+import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
+import { createRoom as createServerRoom } from '../api/rooms'
+import { errorMessage } from '../api/http'
+import { useToast } from '../components/Toast'
 import { getOwnedBlookIds, getSelectedBlookId } from '../utils/blooks'
 import type { GameHostSettings, GameMode } from '../types'
 
@@ -38,7 +41,9 @@ function shuffle<T>(items: T[]): T[] {
 export default function Host() {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const banks = getQuestionBanks()
+  const { toast } = useToast()
+  const banks = useQuestionBanks()
+  const [creating, setCreating] = useState(false)
   const [bankId, setBankId] = useState(banks[0]?.id ?? '')
   const [mode, setMode] = useState<GameMode>('classic')
   const [step, setStep] = useState<'select' | 'settings'>('select')
@@ -77,12 +82,35 @@ export default function Host() {
     }
   }
 
+  // ตอนนี้เล่นหลายเครื่องผ่าน server ได้เฉพาะ Classic โหมดอื่นยังเป็นตัวจำลองในเครื่อง
+  const isLive = mode === 'classic' && usesServerBanks()
+
+  const createLiveRoom = async () => {
+    if (!bank) return
+    setCreating(true)
+    try {
+      const room = await createServerRoom({
+        set_id: bank.id,
+        game_mode: 'classic',
+        shuffle_questions: settings.questionOrder === 'random',
+      })
+      navigate(`/live/host/${room.room_code}`)
+    } catch (error) {
+      toast(errorMessage(error))
+      setCreating(false)
+    }
+  }
+
   const chooseBlook = (blookId: string) => {
     setSettings((current) => ({ ...current, chosenBlook: blookId }))
   }
 
   const createRoom = () => {
     if (!bank || bank.questions.length === 0) return
+    if (isLive) {
+      void createLiveRoom()
+      return
+    }
 
     const selectedQuestions = [...bank.questions]
     if (settings.questionOrder === 'random') shuffle(selectedQuestions)
@@ -119,7 +147,7 @@ export default function Host() {
               <div className="stack" style={{ marginTop: 18 }}>
                 <div>
                   <label className="h3" htmlFor="host-bank-select">📚 ชุดคำถาม</label>
-                  <select id="host-bank-select" value={bankId} onChange={(event) => selectBank(event.target.value)}>
+                  <select id="host-bank-select" value={bank?.id ?? ''} onChange={(event) => selectBank(event.target.value)}>
                     {banks.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.title} ({item.questions.length} ข้อ)
@@ -176,10 +204,13 @@ export default function Host() {
             </div>
 
             <div className="host-settings-body">
-              <Button variant="cyan" size="lg" block disabled={!bank || bank.questions.length === 0} onClick={createRoom}>
+              <Button variant="cyan" size="lg" block disabled={creating || !bank || bank.questions.length === 0} onClick={createRoom}>
                 Host Now
               </Button>
 
+              {isLive && <p className="muted">เกมออนไลน์ใช้คำถามทั้งชุด ตั้งได้เฉพาะลำดับคำถาม</p>}
+
+              {!isLive && (
               <section className="host-settings-section">
                 <label htmlFor="question-count-range">Number of Questions</label>
                 <div className="host-question-count">
@@ -212,10 +243,12 @@ export default function Host() {
                   <span>/ {bank?.questions.length ?? 0}</span>
                 </div>
               </section>
+              )}
 
               <h2 className="host-settings-subtitle">{selectedMode.name} Settings</h2>
 
               <section className="host-settings-section">
+                {!isLive && (
                 <div className="host-setting-line">
                   <div>
                     <strong>Match Type</strong>
@@ -241,6 +274,7 @@ export default function Host() {
                     </button>
                   </div>
                 </div>
+                )}
 
                 <div className="host-setting-line host-order-setting">
                   <div>
@@ -267,6 +301,7 @@ export default function Host() {
                   </div>
                 </div>
 
+                {!isLive && (<>
                 <label className="host-toggle-row">
                   <span><strong>Allow Late Joining</strong><small>เปิดให้เพิ่มผู้เล่นใน Lobby ก่อนเริ่มเกม</small></span>
                   <input
@@ -307,6 +342,7 @@ export default function Host() {
                   </div>
                   <Button variant="light" size="sm" onClick={() => setEditingBlooks(true)}>Choose Blooks</Button>
                 </div>
+                </>)}
               </section>
 
               <div className="host-settings-footer">

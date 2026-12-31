@@ -1,0 +1,96 @@
+import { useEffect, useState } from 'react'
+import { useStageScale } from '../game/GameStage'
+import ClassicScene from '../game/scenes/ClassicScene'
+import { assetUrl } from '../api/http'
+import type { LiveQuestion } from '../api/rooms'
+
+/** นับถอยหลังจากเวลาที่เหลือ (มิลลิวินาที) ตอนเปิดข้อ ส่วนการตัดสินว่าทันเวลาอยู่ที่ server */
+export function useCountdown(durationMs: number, key: unknown): number {
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    const endsAt = Date.now() + durationMs
+    const tick = () => setLeft(Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)))
+    tick()
+    const timer = window.setInterval(tick, 250)
+    return () => window.clearInterval(timer)
+  }, [durationMs, key])
+  return left
+}
+
+interface Props {
+  question: LiveQuestion
+  totalQuestions?: number
+  timeLeft: number
+  score?: number
+  chips?: string[]
+  selected?: string
+  correct?: string
+  /** ไม่ส่ง = ดูอย่างเดียว (หน้าครู) */
+  onAnswer?: (optionKey: string) => void
+  feedback?: { correct: boolean; text: string } | null
+  avatar?: string
+}
+
+export default function LiveStage({
+  question, totalQuestions, timeLeft, score, chips = [], selected, correct, onAnswer, feedback, avatar = '',
+}: Props) {
+  const { containerRef, scale, offset } = useStageScale(false)
+  const image = assetUrl(question.image_url)
+  const scene = {
+    classicMood: feedback ? (feedback.correct ? ('happy' as const) : ('sad' as const)) : ('neutral' as const),
+    players: [{ id: 'me', name: '', avatar }],
+    currentPlayerId: 'me',
+  }
+
+  return (
+    <div className="game-stage" ref={containerRef}>
+      <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
+        <ClassicScene state={scene} />
+        <div className="game-hud">
+          <div className="game-hud-bar">
+            <span className="game-hud-mode">Classic</span>
+            <span className={`game-hud-timer${timeLeft <= 5 ? ' is-low' : ''}`}>⏱ {timeLeft}s</span>
+            <span className="game-hud-score">{score === undefined ? '' : `⭐ ${score}`}</span>
+          </div>
+          <div className="game-hud-progress">
+            <span style={{ width: `${(timeLeft / Math.max(1, question.time_limit)) * 100}%` }} />
+          </div>
+          <div className="game-hud-chips">
+            <span className="game-chip">ข้อ {question.question_order}{totalQuestions ? `/${totalQuestions}` : ''}</span>
+            {chips.map((chip) => <span key={chip} className="game-chip">{chip}</span>)}
+          </div>
+        </div>
+
+        <div className="question-layer">
+          <div className="question-card">
+            <p className="question-text">{question.question_text}</p>
+            {image && <img src={image} alt="ภาพประกอบคำถาม" style={{ maxHeight: 160, maxWidth: '100%' }} />}
+          </div>
+          <div className="answer-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+            {question.options.map((option, index) => {
+              const isCorrect = correct === option.option_key
+              const isSelected = selected === option.option_key
+              return (
+                <button
+                  key={option.option_key}
+                  type="button"
+                  className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
+                  style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
+                  disabled={!onAnswer}
+                  onClick={() => onAnswer?.(option.option_key)}
+                >
+                  <span className="answer-badge">{option.option_key}</span>
+                  <span className="answer-text">{option.option_text}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {feedback && (
+          <div className={`game-feedback${feedback.correct ? ' is-correct' : ' is-wrong'}`}>{feedback.text}</div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { Socket } from 'socket.io-client'
+import Button from '../components/Button'
+import { createSocket } from '../api/socket'
+import type { LiveQuestion, PlayerSession, Standing } from '../api/rooms'
+import LiveStage, { useCountdown } from '../live/LiveStage'
+import Leaderboard from '../live/Leaderboard'
+
+/** เก็บใน sessionStorage: refresh แล้วกลับเข้าเกมเดิมได้ และแต่ละแท็บเป็นผู้เล่นคนละคน */
+export const PLAYER_SESSION_KEY = 'playlearn_player_session'
+
+function loadSession(): PlayerSession | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(PLAYER_SESSION_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+interface Current {
+  question: LiveQuestion
+  durationMs: number
+}
+
+/** หน้าผู้เล่น (classic) ไม่ต้องมีบัญชี */
+export default function LivePlay() {
+  const navigate = useNavigate()
+  const [session] = useState(loadSession)
+  const socketRef = useRef<Socket | null>(null)
+  const [joined, setJoined] = useState(false)
+  const [current, setCurrent] = useState<Current | null>(null)
+  const [selected, setSelected] = useState<string>()
+  const [alreadyAnswered, setAlreadyAnswered] = useState(false)
+  const [correct, setCorrect] = useState<string>()
+  const [me, setMe] = useState<Standing>()
+  const [score, setScore] = useState(0)
+  const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
+  const [board, setBoard] = useState<Standing[] | null>(null)
+  const [error, setError] = useState('')
+  const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
+
+  useEffect(() => {
+    if (!session) {
+      navigate('/join', { replace: true })
+      return
+    }
+    const socket = createSocket()
+    socketRef.current = socket
+    const leave = (message: string) => {
+      sessionStorage.removeItem(PLAYER_SESSION_KEY)
+      setError(message)
+      socket.disconnect()
+    }
+
+    socket.on('connect', () => {
+      setError('')
+      socket.emit('join-room', {
+        roomCode: session.code,
+        roomPlayerId: session.roomPlayerId,
+        sessionToken: session.sessionToken,
+      })
+    })
+    socket.on('connect_error', () => setError('เชื่อมต่อ server ไม่ได้ กำลังลองใหม่...'))
+    socket.on('disconnect', (reason) => {
+      if (reason !== 'io client disconnect') setError('การเชื่อมต่อหลุด กำลังต่อใหม่...')
+    })
+    socket.on('room-joined', () => setJoined(true))
+    socket.on('join-room-error', ({ message }) => leave(message))
+    socket.on('kicked', () => leave('คุณถูกนำออกจากห้อง'))
+    socket.on('room-closed', () => leave('ห้องนี้ถูกปิดแล้ว'))
+    socket.on('question-started', (question: LiveQuestion) => {
+      setSelected(undefined)
+      setCorrect(undefined)
+      setFeedback(null)
+      setAlreadyAnswered(Boolean(question.already_answered))
+      setCurrent({ question, durationMs: question.remaining_ms ?? question.time_limit * 1000 })
+    })
+    socket.on('answer-result', (result: { isCorrect: boolean; scoreEarned: number; totalScore: number }) => {
+      setScore(result.totalScore)
+      setFeedback({
+        correct: result.isCorrect,
+        text: result.isCorrect ? `ถูกต้อง! +${result.scoreEarned}` : 'ยังไม่ถูก',
+      })
+    })
+    socket.on('answer-error', ({ message }) => setFeedback({ correct: false, text: message }))
+    socket.on('question-ended', (result: { correct_option_key: string; me?: Standing }) => {
+      setCorrect(result.correct_option_key)
+      setMe(result.me)
+      if (result.me) setScore(result.me.total_score)
+    })
+    socket.on('game-finished', ({ leaderboard }) => {
+      sessionStorage.removeItem(PLAYER_SESSION_KEY)
+      setBoard(leaderboard)
+    })
+
+    return () => {
+      socket.disconnect()
+    }
+  }, [session, navigate])
+
+  if (!session) return null
+
+  const answer = (optionKey: string) => {
+    if (!current) return
+    setSelected(optionKey)
+    socketRef.current?.emit('submit-answer', {
+      sessionQuestionId: current.question.session_question_id,
+      selectedOptionKey: optionKey,
+    })
+  }
+
+  const canAnswer = !selected && !alreadyAnswered && !correct && timeLeft > 0
+
+  return (
+    <main style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
+      <div className="row-between" style={{ marginBottom: 12 }}>
+        <strong>{session.name} · ห้อง {session.code}</strong>
+        {me && <span className="pill">อันดับ {me.rank} · {me.total_score} คะแนน</span>}
+      </div>
+
+      {board ? (
+        <div className="panel mode-results game-result">
+          <h1 className="h1">จบเกมแล้ว!</h1>
+          <Leaderboard rows={board} currentId={session.roomPlayerId} />
+          <Button variant="cyan" onClick={() => navigate('/join')}>เข้าห้องอื่น</Button>
+        </div>
+      ) : (
+        <>
+          {error && (
+            <div className="panel" style={{ textAlign: 'center', marginBottom: 12 }}>
+              <p>{error}</p>
+              <Button variant="light" onClick={() => navigate('/join')}>กลับหน้าเข้าห้อง</Button>
+            </div>
+          )}
+          {current ? (
+            <>
+              <LiveStage
+                question={current.question}
+                timeLeft={correct ? 0 : timeLeft}
+                score={score}
+                selected={selected}
+                correct={correct}
+                feedback={feedback}
+                onAnswer={canAnswer ? answer : undefined}
+              />
+              {correct && <p className="muted" style={{ textAlign: 'center' }}>รอครูเปิดข้อถัดไป...</p>}
+              {!correct && alreadyAnswered && <p className="muted" style={{ textAlign: 'center' }}>ตอบข้อนี้ไปแล้ว</p>}
+            </>
+          ) : (
+            !error && (
+              <div className="panel" style={{ textAlign: 'center', padding: 48 }}>
+                <h2 className="h2">{joined ? 'เข้าห้องแล้ว 🎉' : 'กำลังเข้าห้อง...'}</h2>
+                <p className="muted">⏳ รอครูเปิดคำถาม</p>
+              </div>
+            )
+          )}
+        </>
+      )}
+    </main>
+  )
+}

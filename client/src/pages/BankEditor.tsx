@@ -5,7 +5,9 @@ import Button from '../components/Button'
 import ImageCropper from '../components/ImageCropper'
 import { useToast } from '../components/Toast'
 import { useAuth } from '../context/AuthContext'
-import { getQuestionBanks, saveQuestionBank } from '../utils/questionBanks'
+import { getQuestionBanks, saveQuestionBank, saveServerBank, usesServerBanks } from '../utils/questionBanks'
+import { validateBank } from '../api/questionSets'
+import { errorMessage } from '../api/http'
 import type { Question, QuestionBank, QuestionType } from '../types'
 
 function makeId() {
@@ -75,6 +77,8 @@ export default function BankEditor() {
   )
 
   const [cropSrc, setCropSrc] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const online = usesServerBanks()
 
   const updateBank = (patch: Partial<QuestionBank>) => setBank((current) => ({ ...current, ...patch }))
 
@@ -215,7 +219,7 @@ export default function BankEditor() {
     updateBank({ cover: DEFAULT_COVER })
   }
 
-  const save = () => {
+  const save = async () => {
     if (!bank.title.trim()) {
       toast('กรุณาตั้งชื่อชุดคำถาม')
       return
@@ -224,8 +228,27 @@ export default function BankEditor() {
       toast('เพิ่มคำถามอย่างน้อย 1 ข้อ')
       return
     }
+    const next = { ...bank, title: bank.title.trim(), editedAt: Date.now() }
+    if (online) {
+      const problem = validateBank(next)
+      if (problem) {
+        toast(problem)
+        return
+      }
+      setSaving(true)
+      try {
+        await saveServerBank(next, setBank)
+      } catch (error) {
+        toast(`บันทึกไม่ได้: ${errorMessage(error)}`)
+        setSaving(false)
+        return
+      }
+      toast('บันทึกชุดคำถามสำเร็จ! ✅')
+      navigate('/banks')
+      return
+    }
     try {
-      saveQuestionBank({ ...bank, title: bank.title.trim(), editedAt: Date.now() })
+      saveQuestionBank(next)
     } catch (error) {
       if (error instanceof DOMException && error.name === 'QuotaExceededError') {
         toast('พื้นที่จัดเก็บเต็ม กรุณาลดขนาดหรือลบรูปภาพบางรูปก่อนบันทึก')
@@ -365,13 +388,15 @@ export default function BankEditor() {
               >
                 🔘 เลือกตอบ
               </button>
-              <button
-                type="button"
-                className={`type-toggle ${q.type === 'fill-blank' ? 'active' : ''}`}
-                onClick={() => changeQuestionType(q.id, 'fill-blank')}
-              >
-                ✏️ เติมคำในช่องว่าง
-              </button>
+              {!online && (
+                <button
+                  type="button"
+                  className={`type-toggle ${q.type === 'fill-blank' ? 'active' : ''}`}
+                  onClick={() => changeQuestionType(q.id, 'fill-blank')}
+                >
+                  ✏️ เติมคำในช่องว่าง
+                </button>
+              )}
             </div>
             {q.type === 'fill-blank' ? (
               <div className="stack">
@@ -409,7 +434,7 @@ export default function BankEditor() {
 
         <div className="row" style={{ gap: 12, justifyContent: 'flex-end' }}>
           <Button variant="light" onClick={() => navigate('/banks')}>ยกเลิก</Button>
-          <Button variant="primary" onClick={save}>💾 บันทึก</Button>
+          <Button variant="primary" onClick={() => { void save() }} disabled={saving}>💾 {saving ? 'กำลังบันทึก...' : 'บันทึก'}</Button>
         </div>
       </div>
       {cropSrc && (

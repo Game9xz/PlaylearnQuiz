@@ -25,6 +25,9 @@ import EditInfoAction from './pages/EditInfoAction'
 import LegalPage from './pages/LegalPage'
 import StudentHome from './pages/StudentHome'
 import Shell from './components/Shell'
+import LiveHost from './pages/LiveHost'
+import LivePlay from './pages/LivePlay'
+import Admin from './pages/Admin'
 
 function Placeholder({ title, emoji }: { title: string; emoji: string }) {
   return (
@@ -41,6 +44,7 @@ function Placeholder({ title, emoji }: { title: string; emoji: string }) {
 function Protected({ children }: { children: JSX.Element }) {
   const { user } = useAuth()
   if (!user) return <Navigate to="/" replace />
+  if (user.isAdmin) return <Navigate to="/admin" replace />
   return children
 }
 
@@ -55,6 +59,9 @@ export default function App() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/login" element={<Login />} />
             <Route path="/join" element={<Join />} />
+            <Route path="/play" element={<LivePlay />} />
+            <Route path="/admin/:tab?" element={<Admin />} />
+            <Route path="/live/host/:code" element={<Protected><LiveHost /></Protected>} />
             <Route
               path="/dashboard"
               element={<Protected><Dashboard /></Protected>}
