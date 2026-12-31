@@ -1,13 +1,13 @@
-import { useStageScale } from '../game/GameStage'
+import { useStageScale } from '../game/useStageScale'
 import RacingScene from '../game/scenes/RacingScene'
 import type { Racer } from '../game/types'
 
 /** สนามแข่งเปล่าๆ ไม่มีคำถาม (หน้าครู และผู้เล่นที่รอเริ่มหรือเข้าเส้นชัยแล้ว) */
 export default function RaceTrack({ racers, chips = [] }: { racers: Racer[]; chips?: string[] }) {
-  const { containerRef, scale, offset } = useStageScale(false)
+  const { containerRef, scale } = useStageScale()
   return (
     <div className="game-stage" ref={containerRef}>
-      <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
+      <div className="game-world" style={{ transform: `scale(${scale})` }}>
         <RacingScene state={{ racers }} />
         <div className="game-hud">
           <div className="game-hud-bar">

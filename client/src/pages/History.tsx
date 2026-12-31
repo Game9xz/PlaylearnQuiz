@@ -28,7 +28,7 @@ export default function History() {
     setEntries(getGameHistory())
   }, [])
 
-  // ครูที่ login กับ server เห็นเกมออนไลน์ ส่วนรายการในเครื่องคือเกมจำลอง
+  // ครูที่ login กับ server เห็นเกมออนไลน์ ส่วนรายการในเครื่องคือการบ้านและเกมเก่า
   const online = usesServerBanks()
 
   const selected = entries.find((entry) => entry.id === selectedId) ?? null
@@ -50,12 +50,11 @@ export default function History() {
             <div className="history-empty-art" aria-hidden="true"><span>📊</span><span>🦒</span></div>
             <p>ยังไม่มีประวัติการเล่น</p>
             <Button variant="cyan" onClick={() => navigate('/banks')}>◉ Discover Sets</Button>
-            <button className="assignment-help-link" onClick={() => navigate('/host')}>Learn how to host</button>
           </div>
         ) : (
           <div className="panel assignment-table-wrap history-table-wrap">
             <div className="assignment-toolbar">
-              <span>{online ? 'เกมจำลองในเครื่องนี้' : 'เกมทั้งหมด'} {entries.length}</span>
+              <span>{online ? 'รายการในเครื่องนี้' : 'เกมทั้งหมด'} {entries.length}</span>
               <Button size="sm" variant="danger" onClick={handleClear}>ล้างประวัติ</Button>
             </div>
             <table className="assignment-table history-table">

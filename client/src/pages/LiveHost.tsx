@@ -18,7 +18,7 @@ import { downloadGameExcel } from '../api/history'
 import { scoreUnit, towerNote } from '../live/units'
 import { formatClock } from '../live/clock'
 import CoopBossScene from '../game/scenes/CoopBossScene'
-import { useStageScale } from '../game/GameStage'
+import { useStageScale } from '../game/useStageScale'
 import BossBar from '../live/BossBar'
 import BossOutcome from '../live/BossOutcome'
 import { bossSceneState, toAlly, type Boss } from '../live/boss'
@@ -370,10 +370,10 @@ function BossStage({ allies, hit, boss, clock }: {
   boss?: Boss
   clock: string
 }) {
-  const { containerRef, scale, offset } = useStageScale(false)
+  const { containerRef, scale } = useStageScale()
   return (
     <div className="game-stage" ref={containerRef}>
-      <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
+      <div className="game-world" style={{ transform: `scale(${scale})` }}>
         <CoopBossScene state={bossSceneState(allies, hit)} />
         <div className="game-hud">
           <div className="game-hud-bar">

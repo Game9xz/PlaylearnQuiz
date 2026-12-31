@@ -50,17 +50,6 @@ export interface QuestionBank {
 
 export type GameMode = 'classic' | 'racing' | 'goldquest' | 'coop-boss-battle' | 'tower-defense'
 
-export interface GameHostSettings {
-  questionCount: number
-  matchType: 'solo' | 'teams'
-  questionOrder: 'random' | 'ordered'
-  allowLateJoining: boolean
-  useRandomNames: boolean
-  mutePlayerSounds: boolean
-  allowStudentAccounts: boolean
-  chosenBlook: string
-}
-
 export interface Player {
   id: string
   name: string

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
 import type { LiveQuestion, PlayerSession } from '../api/rooms'
-import GoldQuestScene from '../game/scenes/GoldQuestScene'
+import GoldQuestScene, { type ChestReward } from '../game/scenes/GoldQuestScene'
 import { useToast } from '../components/Toast'
 import LiveStage, { useCountdown } from './LiveStage'
 import { toRacer } from './race'
@@ -48,6 +48,8 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
   const [selected, setSelected] = useState<string>()
   /** ส่งคำสั่งเปิดหีบหรือขโมยไปแล้ว กันกดซ้ำ */
   const [picked, setPicked] = useState(false)
+  const [opened, setOpened] = useState<{ chest: number; reward: ChestReward }>()
+  const pickedChest = useRef(0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
   const timer = useRef<number>()
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
@@ -70,6 +72,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       if (state?.game_remaining_ms !== undefined) setClock({ ms: state.game_remaining_ms })
       setSelected(undefined)
       setPicked(false)
+      setOpened(undefined)
       setFeedback(null)
       setView(next)
     }
@@ -91,8 +94,9 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       })
       later(result.isCorrect ? () => show({ name: 'chest' }) : requestNext)
     }
-    const onChest = (result: { reward: 'gold' | 'steal' | 'nothing'; amount: number; totalScore: number }) => {
+    const onChest = (result: { reward: ChestReward; amount: number; totalScore: number }) => {
       setGold(result.totalScore)
+      setOpened({ chest: pickedChest.current, reward: result.reward })
       const text = {
         gold: `ได้ ${result.amount} ทอง!`,
         steal: 'ได้สิทธิ์ขโมยทอง!',
@@ -149,6 +153,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
   const openChest = (chest: number) => {
     if (!socket.connected || picked) return
     setPicked(true)
+    pickedChest.current = chest
     socket.emit('gold-open-chest', { chest })
   }
   const steal = (roomPlayerId: number | string) => {
@@ -171,6 +176,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       scene={(
         <GoldQuestScene
           state={{ players: [me], currentPlayerId: me.id, chestPhase: view.name === 'chest' && !picked }}
+          opened={opened}
           onPickChest={openChest}
         />
       )}

@@ -1,11 +1,11 @@
-import type { EngineState } from '../types'
+import type { SceneState } from '../types'
 import WorldSprite from '../WorldSprite'
 import { blookSprite } from '../avatars'
 
 const CLASSIC_GROUND_Y = -3.05
 
 /** โหมด Classic — Magic Girl + สัตว์เลี้ยง บนพื้นถนน (React + CSS) */
-export default function ClassicScene({ state }: { state: Pick<EngineState, 'classicMood' | 'players' | 'currentPlayerId'> }) {
+export default function ClassicScene({ state }: { state: Pick<SceneState, 'classicMood' | 'players' | 'currentPlayerId'> }) {
   const mood = state.classicMood
   const girlSprite = mood === 'happy'
     ? '/game-art/magicgirl-happy.png'

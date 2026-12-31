@@ -13,7 +13,7 @@ import {
   towerTypeInfo,
 } from '../towerDefense'
 import { STAGE_H, STAGE_W } from '../stageMath'
-import type { EngineState, TowerTypeId } from '../types'
+import type { SceneState, TowerTypeId } from '../types'
 
 export interface TdTower {
   tile: number
@@ -21,8 +21,8 @@ export interface TdTower {
   level: number
 }
 
-/** ค่าที่ฉากใช้จริง เกมออนไลน์ไม่มี EngineState ครบ */
-export interface TdSceneState extends Pick<EngineState, 'waveToken' | 'wave' | 'awaitingClear'> {
+/** ค่าที่ฉากใช้จริง ป้อมและไฮไลต์มาจากหน้าผู้เล่น */
+export interface TdSceneState extends Pick<SceneState, 'waveToken' | 'wave' | 'awaitingClear'> {
   towers: TdTower[]
   /** ช่องที่ไฮไลต์ว่าวางได้ */
   highlight: number[]
@@ -30,14 +30,14 @@ export interface TdSceneState extends Pick<EngineState, 'waveToken' | 'wave' | '
   preview: (TdTower & { ghost: boolean }) | null
   /**
    * ผลที่ server ตัดสินแล้วของระลอกล่าสุด: ดาเมจที่ฐานโดน และแรงของศัตรู
-   * ไม่ส่ง = ผลขึ้นกับการยิงในฉาก (ตัวจำลองในเครื่อง)
+   * ไม่ส่ง = ผลขึ้นกับการยิงในฉาก
    */
   verdict?: { damage: number; enemyPower: number }
 }
 
 export interface TdBridge {
   getState: () => TdSceneState
-  /** damage = ส่วนของความเสียหายที่มอนตัวนี้ถือมา (เกมออนไลน์) */
+  /** damage = ส่วนของความเสียหายที่มอนตัวนี้ถือมา */
   onLeak: (damage?: number) => void
   onTileTap: (tile: number) => void
   onMonstersChange: (count: number) => void
