@@ -1,19 +1,33 @@
 import Phaser from 'phaser'
 import {
+  TD_ART,
+  TD_COLS,
   TD_MAP_HEIGHT_PX,
   TD_MAP_WIDTH_PX,
+  TD_MAX_LEVEL,
   TD_PATH_PIXELS,
-  TD_PAD_PIXELS,
-  TD_SCALE,
+  TD_ROWS,
   TD_TOWER_TYPES,
   tdWaveConfig,
+  towerSprite,
   towerTypeInfo,
 } from '../towerDefense'
-import { STAGE_H, STAGE_W, unitsToPx } from '../stageMath'
+import { STAGE_H, STAGE_W } from '../stageMath'
 import type { EngineState, TowerTypeId } from '../types'
 
+export interface TdTower {
+  tile: number
+  id: TowerTypeId
+  level: number
+}
+
 /** ค่าที่ฉากใช้จริง เกมออนไลน์ไม่มี EngineState ครบ */
-export interface TdSceneState extends Pick<EngineState, 'pads' | 'waveToken' | 'wave' | 'awaitingClear'> {
+export interface TdSceneState extends Pick<EngineState, 'waveToken' | 'wave' | 'awaitingClear'> {
+  towers: TdTower[]
+  /** ช่องที่ไฮไลต์ว่าวางได้ */
+  highlight: number[]
+  /** ช่องที่กำลังเลือก โชว์วงระยะยิง ถ้า ghost จะโชว์ภาพป้อมจางๆ ด้วย */
+  preview: (TdTower & { ghost: boolean }) | null
   /**
    * ผลที่ server ตัดสินแล้วของระลอกล่าสุด: ดาเมจที่ฐานโดน และแรงของศัตรู
    * ไม่ส่ง = ผลขึ้นกับการยิงในฉาก (ตัวจำลองในเครื่อง)
@@ -25,21 +39,22 @@ export interface TdBridge {
   getState: () => TdSceneState
   /** damage = ส่วนของความเสียหายที่มอนตัวนี้ถือมา (เกมออนไลน์) */
   onLeak: (damage?: number) => void
-  onPadTap: (index: number) => void
+  onTileTap: (tile: number) => void
   onMonstersChange: (count: number) => void
 }
 
-const BG_KEY = '/game-art/tower-defend.png'
-const CASTLE_KEY = '/game-art/castle.png'
-const TOWER_KEYS = TD_TOWER_TYPES.map((tower) => tower.sprite)
+const BG_KEY = `${TD_ART}/tower-defend.png`
+const TOWER_KEYS = TD_TOWER_TYPES.flatMap((tower) => (
+  Array.from({ length: TD_MAX_LEVEL }, (_, i) => towerSprite(tower.id, i + 1))
+))
 const BULLET_KEYS = TD_TOWER_TYPES.map((tower) => tower.bullet)
-const MONSTER_KEYS = Array.from({ length: 6 }, (_, i) => `/game-art/td-mon-${i}.png`)
+const MONSTER_KEYS = Array.from({ length: 6 }, (_, i) => `${TD_ART}/td-mon-${i}.png`)
 
 const SX = STAGE_W / TD_MAP_WIDTH_PX
 const SY = STAGE_H / TD_MAP_HEIGHT_PX
+const TILE = STAGE_W / TD_COLS
 
 const PATH = TD_PATH_PIXELS.map(([x, y]) => ({ x: x * SX, y: y * SY }))
-const PADS = TD_PAD_PIXELS.map(([x, y]) => ({ x: x * SX, y: y * SY }))
 
 const PATH_SEGMENTS: { a: { x: number; y: number }; b: { x: number; y: number }; len: number; start: number }[] = []
 let PATH_TOTAL = 0
@@ -52,17 +67,24 @@ for (let i = 0; i < PATH.length - 1; i += 1) {
 }
 const PATH_END = PATH[PATH.length - 1]
 
+/** มุมซ้ายบนของช่อง */
+const tileOrigin = (tile: number) => ({ x: (tile % TD_COLS) * TILE, y: Math.floor(tile / TD_COLS) * TILE })
+const tileCenter = (tile: number) => ({ x: tileOrigin(tile).x + TILE / 2, y: tileOrigin(tile).y + TILE / 2 })
+
 /** เกมออนไลน์: มอนที่ต้องไม่รอดจะตายก่อนถึงตรงนี้ของเส้นทาง */
 const DEATH_LINE = 0.9
 const ARMOR_SCALE = 1.25
 const ARMOR_COLOR = 0xcbd5e1
-const TOWER_RANGE = 210
 const FIRE_COOLDOWN = 620
 const MONSTER_SPEED_MULT = 36
-const MONSTER_HEIGHT = unitsToPx(1.0 * TD_SCALE)
-const TOWER_HEIGHT = unitsToPx(1.5 * TD_SCALE)
-const BULLET_HEIGHT = unitsToPx(0.6 * TD_SCALE)
-const CASTLE_HEIGHT = unitsToPx(1.7 * TD_SCALE)
+/** ภาพมอนมีขอบว่าง จึงสูงกว่าหนึ่งช่อง */
+const MONSTER_HEIGHT = TILE * 1.05
+const MONSTER_GAP = 68
+const TOWER_SCALE = 0.95
+const BULLET_SCALE = 1.4
+/** เลเวลสูงยิงแรงและถี่ขึ้นให้เห็น */
+const LEVEL_DAMAGE = [1, 1.8, 2.6]
+const LEVEL_SPEED = [1, 1.15, 1.3]
 
 function pointAtDistance(distance: number): { x: number; y: number } {
   if (distance <= 0) return { ...PATH[0] }
@@ -78,12 +100,9 @@ function pointAtDistance(distance: number): { x: number; y: number } {
   return { ...PATH_END }
 }
 
-interface TowerEntry {
-  index: number
-  id: TowerTypeId
+interface TowerEntry extends TdTower {
   sprite: Phaser.GameObjects.Image
   label: Phaser.GameObjects.Text
-  count: number
   nextFire: number
 }
 
@@ -91,6 +110,9 @@ class TdScene extends Phaser.Scene {
   private bridge!: TdBridge
   private towerEntries: TowerEntry[] = []
   private monsters: Phaser.GameObjects.Image[] = []
+  private marks?: Phaser.GameObjects.Graphics
+  private ghost?: Phaser.GameObjects.Image
+  private marksKey = ''
   private lastWaveToken = 0
   private reportedCount = -1
   private ready = false
@@ -102,6 +124,8 @@ class TdScene extends Phaser.Scene {
   init(): void {
     this.towerEntries = []
     this.monsters = []
+    this.ghost = undefined
+    this.marksKey = ''
     this.lastWaveToken = 0
     this.reportedCount = -1
     this.ready = false
@@ -110,31 +134,26 @@ class TdScene extends Phaser.Scene {
   preload(): void {
     // bridge ถูกส่งผ่าน game.tdBridge (กำหนดหลังสร้าง instance) เพื่อความชัวร์ใน StrictMode
     this.bridge = (this.game as unknown as { tdBridge: TdBridge }).tdBridge
-    this.load.image(BG_KEY, BG_KEY)
-    this.load.image(CASTLE_KEY, CASTLE_KEY)
-    TOWER_KEYS.forEach((key) => this.load.image(key, key))
-    BULLET_KEYS.forEach((key) => this.load.image(key, key))
-    MONSTER_KEYS.forEach((key) => this.load.image(key, key))
+    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS, ...MONSTER_KEYS]) this.load.image(key, key)
   }
 
   create(): void {
+    // ภาพ pixel art ขยายแบบคมๆ
+    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS, ...MONSTER_KEYS]) {
+      this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST)
+    }
     const bg = this.add.image(STAGE_W / 2, STAGE_H / 2, BG_KEY)
     bg.setDisplaySize(STAGE_W, STAGE_H)
     bg.setDepth(-10)
 
-    const castle = this.add.image(PATH_END.x, PATH_END.y, CASTLE_KEY)
-    castle.setDisplaySize(castle.width * (CASTLE_HEIGHT / castle.height), CASTLE_HEIGHT)
-    castle.setOrigin(0.5, 0.85)
-    castle.setDepth(4)
+    this.marks = this.add.graphics()
+    this.marks.setDepth(3)
 
-    PADS.forEach((pad, index) => {
-      const ring = this.add.circle(pad.x, pad.y, 34, 0x2b3a55, 0.28)
-      ring.setStrokeStyle(3, 0xffffff, 0.5)
-      ring.setDepth(2)
-      const zone = this.add.zone(pad.x, pad.y, 96, 96).setInteractive({ useHandCursor: true })
-      zone.setDepth(3)
-      zone.on('pointerdown', () => this.bridge.onPadTap(index))
-    })
+    for (let tile = 0; tile < TD_COLS * TD_ROWS; tile += 1) {
+      const { x, y } = tileCenter(tile)
+      const zone = this.add.zone(x, y, TILE, TILE).setInteractive({ useHandCursor: false })
+      zone.on('pointerdown', () => this.bridge.onTileTap(tile))
+    }
 
     this.ready = true
   }
@@ -143,6 +162,7 @@ class TdScene extends Phaser.Scene {
     if (!this.ready || !this.bridge) return
     const state = this.bridge.getState()
     this.syncTowers(state)
+    this.syncMarks(state)
 
     if (state.waveToken !== this.lastWaveToken && state.waveToken > 0) {
       this.lastWaveToken = state.waveToken
@@ -160,35 +180,66 @@ class TdScene extends Phaser.Scene {
     }
   }
 
+  private addTowerImage(tower: TdTower): Phaser.GameObjects.Image {
+    const { x, y } = tileOrigin(tower.tile)
+    const sprite = this.add.image(x + TILE / 2, y + TILE - 6, towerSprite(tower.id, tower.level))
+    sprite.setOrigin(0.5, 1)
+    sprite.setScale(TOWER_SCALE)
+    // แถวล่างบังแถวบน
+    sprite.setDepth(6 + tower.tile / 1000)
+    return sprite
+  }
+
   private syncTowers(state: TdSceneState): void {
-    state.pads.forEach((pad, index) => {
-      let existing = this.towerEntries.find((entry) => entry.index === index)
-      const count = pad.count ?? 1
-      // ป้อมบนจุดนี้เปลี่ยนแบบหรือจำนวน (ซ้อนป้อม) ให้สร้างใหม่
-      if (existing && pad.tower && (existing.id !== pad.tower || existing.count !== count)) {
-        this.removeTower(existing)
-        existing = undefined
-      }
-      if (pad.tower && !existing) {
-        const info = towerTypeInfo(pad.tower)
-        const sprite = this.add.image(PADS[index].x, PADS[index].y, info.sprite)
-        sprite.setDisplaySize(sprite.width * (TOWER_HEIGHT / sprite.height), TOWER_HEIGHT)
-        sprite.setOrigin(0.5, 0.75)
-        sprite.setDepth(6)
-        const label = this.add.text(PADS[index].x + 30, PADS[index].y + 16, count > 1 ? `×${count}` : '', {
-          fontSize: '24px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-          stroke: '#1f2937',
-          strokeThickness: 5,
-        })
-        label.setOrigin(0.5)
-        label.setDepth(9)
-        this.towerEntries.push({ index, id: pad.tower, sprite, label, count, nextFire: 0 })
-      } else if (!pad.tower && existing) {
-        this.removeTower(existing)
-      }
-    })
+    for (const entry of [...this.towerEntries]) {
+      const same = state.towers.some((t) => t.tile === entry.tile && t.id === entry.id && t.level === entry.level)
+      if (!same) this.removeTower(entry)
+    }
+    for (const tower of state.towers) {
+      if (this.towerEntries.some((entry) => entry.tile === tower.tile)) continue
+      const { x, y } = tileOrigin(tower.tile)
+      const label = this.add.text(x + TILE / 2, y + TILE - 8, ['I', 'II', 'III'][tower.level - 1], {
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+        stroke: '#1f2937',
+        strokeThickness: 5,
+      })
+      label.setOrigin(0.5)
+      label.setDepth(7)
+      this.towerEntries.push({ ...tower, sprite: this.addTowerImage(tower), label, nextFire: 0 })
+    }
+  }
+
+  /** ช่องที่วางได้ วงระยะยิง และภาพป้อมตัวอย่าง วาดใหม่เมื่อมีอะไรเปลี่ยน */
+  private syncMarks(state: TdSceneState): void {
+    const preview = state.preview
+    const key = JSON.stringify([state.highlight, preview])
+    if (key === this.marksKey || !this.marks) return
+    this.marksKey = key
+    this.marks.clear()
+    this.ghost?.destroy()
+    this.ghost = undefined
+
+    for (const tile of state.highlight) {
+      const { x, y } = tileOrigin(tile)
+      this.marks.fillStyle(0xffffff, 0.22)
+      this.marks.fillRoundedRect(x + 6, y + 6, TILE - 12, TILE - 12, 10)
+      this.marks.lineStyle(2, 0xffffff, 0.8)
+      this.marks.strokeRoundedRect(x + 6, y + 6, TILE - 12, TILE - 12, 10)
+    }
+
+    if (!preview) return
+    const center = tileCenter(preview.tile)
+    const radius = towerTypeInfo(preview.id).range * TILE
+    this.marks.fillStyle(0x38bdf8, 0.14)
+    this.marks.fillCircle(center.x, center.y, radius)
+    this.marks.lineStyle(3, 0xffffff, 0.9)
+    this.marks.strokeCircle(center.x, center.y, radius)
+    this.marks.lineStyle(4, 0xfacc15, 1)
+    const { x, y } = tileOrigin(preview.tile)
+    this.marks.strokeRoundedRect(x + 3, y + 3, TILE - 6, TILE - 6, 10)
+    if (preview.ghost) this.ghost = this.addTowerImage(preview).setAlpha(0.65)
   }
 
   private removeTower(tower: TowerEntry): void {
@@ -206,10 +257,9 @@ class TdScene extends Phaser.Scene {
     for (let i = 0; i < config.count; i += 1) {
       const key = MONSTER_KEYS[(wave + i) % MONSTER_KEYS.length]
       const monster = this.add.image(PATH[0].x, PATH[0].y, key)
-      monster.setDisplaySize(monster.width * (MONSTER_HEIGHT / monster.height), MONSTER_HEIGHT)
-      monster.setOrigin(0.5, 0.85)
+      monster.setScale(MONSTER_HEIGHT / monster.height)
       monster.setDepth(5)
-      monster.setData('dist', -i * 46)
+      monster.setData('dist', -i * MONSTER_GAP)
       monster.setData('speed', config.speedPerSecond * MONSTER_SPEED_MULT)
       monster.setData('hp', config.hp)
       monster.setData('maxHp', config.hp)
@@ -245,17 +295,22 @@ class TdScene extends Phaser.Scene {
       monster.setData('dist', dist)
       const point = pointAtDistance(Math.max(0, dist))
       monster.setPosition(point.x, point.y)
+      // ภาพมอนหันหัวลง หมุนให้หันตามทิศที่เดิน
+      const ahead = pointAtDistance(Math.max(0, dist) + 8)
+      if (ahead.x !== point.x || ahead.y !== point.y) {
+        monster.setRotation(Math.atan2(ahead.y - point.y, ahead.x - point.x) - Math.PI / 2)
+      }
 
       const barBg = monster.getData('barBg') as Phaser.GameObjects.Rectangle
       const bar = monster.getData('bar') as Phaser.GameObjects.Rectangle
       const hp = monster.getData('hp') as number
       const maxHp = monster.getData('maxHp') as number
       const ratio = Math.max(0, Math.min(1, hp / maxHp))
-      barBg.setPosition(point.x, point.y - 46)
-      bar.setPosition(point.x - 22 * (1 - ratio), point.y - 46)
+      barBg.setPosition(point.x, point.y - 40)
+      bar.setPosition(point.x - 22 * (1 - ratio), point.y - 40)
       bar.setSize(44 * ratio, 5)
       const shield = monster.getData('shield') as Phaser.GameObjects.Text | undefined
-      shield?.setPosition(point.x - 34, point.y - 46)
+      shield?.setPosition(point.x - 34, point.y - 40)
 
       if (monster.getData('leaker') === false && dist >= PATH_TOTAL * DEATH_LINE) {
         this.removeMonster(monster)
@@ -273,15 +328,18 @@ class TdScene extends Phaser.Scene {
   private updateTowers(time: number, rush: number): void {
     for (const tower of this.towerEntries) {
       if (time < tower.nextFire) continue
-      const target = this.findTarget(tower.sprite.x, tower.sprite.y)
-      if (!target) continue
-      tower.nextFire = time + FIRE_COOLDOWN / rush
       const info = towerTypeInfo(tower.id)
-      const bullet = this.add.image(tower.sprite.x, tower.sprite.y - 24, info.bullet)
-      bullet.setDisplaySize(bullet.width * (BULLET_HEIGHT / bullet.height), BULLET_HEIGHT)
+      const center = tileCenter(tower.tile)
+      const target = this.findTarget(center.x, center.y, info.range * TILE)
+      if (!target) continue
+      tower.nextFire = time + FIRE_COOLDOWN / LEVEL_SPEED[tower.level - 1] / rush
+      const bullet = this.add.image(center.x, center.y - TILE * 0.6, info.bullet)
+      bullet.setScale(BULLET_SCALE * (1 + (tower.level - 1) * 0.15))
       bullet.setDepth(8)
       const targetX = target.x
       const targetY = target.y
+      // ภาพลูกธนูชี้ขึ้น หมุนให้หัวชี้หาเป้า
+      bullet.setRotation(Math.atan2(targetY - bullet.y, targetX - bullet.x) + Math.PI / 2)
       this.tweens.add({
         targets: bullet,
         x: targetX,
@@ -289,21 +347,23 @@ class TdScene extends Phaser.Scene {
         duration: 150 / rush,
         onComplete: () => {
           bullet.destroy()
-          this.damageMonster(target, info.damage)
+          this.damageMonster(target, info.damage * LEVEL_DAMAGE[tower.level - 1])
         },
       })
     }
   }
 
   /** ยิงตัวธรรมดาที่ใกล้สุดก่อน ไม่มีแล้วจึงยิงมอนเกราะ */
-  private findTarget(x: number, y: number): Phaser.GameObjects.Image | null {
+  private findTarget(x: number, y: number, range: number): Phaser.GameObjects.Image | null {
     let best: Phaser.GameObjects.Image | null = null
     let bestDist = Number.POSITIVE_INFINITY
     for (const monster of this.monsters) {
       const d = Phaser.Math.Distance.Between(x, y, monster.x, monster.y)
+      // มอนที่ยังอยู่นอกแมพยังยิงไม่ได้
+      if (monster.x < 0) continue
       // มอนเกราะบวกระยะสมมติเท่าระยะยิง จึงแพ้ตัวธรรมดาเสมอ
-      const score = monster.getData('leaker') ? d + TOWER_RANGE : d
-      if (d <= TOWER_RANGE && score < bestDist) {
+      const score = monster.getData('leaker') ? d + range : d
+      if (d <= range && score < bestDist) {
         best = monster
         bestDist = score
       }
@@ -348,6 +408,8 @@ export function createTdGame(container: HTMLElement, bridge: TdBridge): Phaser.G
       width: STAGE_W,
       height: STAGE_H,
     },
+    // ปุ่มของ React ที่ลอยทับฉากต้องไม่ถูกนับเป็นการแตะช่อง
+    input: { windowEvents: false },
     scene: [TdScene],
     audio: { noAudio: true },
   })

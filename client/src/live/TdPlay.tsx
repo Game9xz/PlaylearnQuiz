@@ -3,18 +3,16 @@ import type { Socket } from 'socket.io-client'
 import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import TowerDefenseScene from '../game/scenes/TowerDefenseScene'
 import type { TdBridge, TdSceneState } from '../game/scenes/tdPhaserScene'
-import { TD_PLACEMENT_SECONDS } from '../game/towerDefense'
+import { TD_BUILD_TILES, TD_COLS, TD_MAX_LEVEL, TD_PLACEMENT_SECONDS } from '../game/towerDefense'
 import LiveStage, { useCountdown } from './LiveStage'
 import { formatClock } from './clock'
-import { TD_SHOP, loadPads, syncPads, towerType, type TowerSize } from './towers'
+import { LEVEL_NAMES, TD_SHOP, toSceneTower, towerType, type LiveTower, type TowerSize } from './towers'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
 const FEEDBACK_MS = 1500
 /** พักสั้นๆ หลังมอนตัวสุดท้ายก่อนขึ้นคำถาม */
 const WAVE_PAUSE_MS = 600
 const BASE_HP = 100
-/** ต้องตรงกับ server ใช้คิดคะแนนระหว่างที่มอนยังเดินไม่ถึงฐาน */
-const POINTS_PER_HP = 5
 
 interface TowerState {
   hp: number
@@ -23,7 +21,7 @@ interface TowerState {
   /** ดาเมจสะสม */
   dealt: number
   score: number
-  towers: Record<TowerSize, number>
+  towers: LiveTower[]
   wave: number
   total_waves: number
   game_remaining_ms: number
@@ -35,7 +33,8 @@ interface TdQuestion extends Omit<LiveQuestion, 'question_order' | 'started_at' 
 
 interface BuildState extends TowerState {
   next_wave_power: number
-  shop: Record<TowerSize, { cost: number; power: number }>
+  /** power = พลังที่เลเวล 1, 2, 3 */
+  shop: Record<TowerSize, { cost: number; power: number[] }>
 }
 
 interface WaveResult extends TowerState {
@@ -63,14 +62,16 @@ interface Props {
 }
 
 /** ผู้เล่นโหมด Tower Defense: เหรียญ ป้อม และผลของระลอกตัดสินที่ server ฉากแค่เล่นภาพตามผล */
-export default function TdPlay({ socket, session, started, joinCount, ending, onAnimating }: Props) {
+export default function TdPlay({ socket, started, joinCount, ending, onAnimating }: Props) {
   const [view, setView] = useState<View>({ name: 'loading' })
   const [state, setState] = useState<TowerState>()
   const [clock, setClock] = useState<{ ms: number } | null>(null)
   const [selected, setSelected] = useState<string>()
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
-  /** ป้อมที่เลือกแล้ว รอแตะจุดวาง */
+  /** ป้อมที่เลือกแล้ว รอแตะช่องวาง */
   const [pending, setPending] = useState<TowerSize | null>(null)
+  /** ช่องที่แตะอยู่: ช่องที่จะวาง หรือป้อมที่จะอัปเกรด */
+  const [picked, setPicked] = useState<number | null>(null)
   const [buying, setBuying] = useState(false)
   const [monsters, setMonsters] = useState(0)
   const [spawning, setSpawning] = useState(false)
@@ -79,11 +80,11 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
 
   const timer = useRef<number>()
   const sending = useRef(false)
-  const slot = useRef<{ pad: number; size: TowerSize } | null>(null)
-  const pads = useRef(loadPads(session.roomPlayerId))
-  const scene = useRef<TdSceneState>({ pads: pads.current, waveToken: 0, wave: 0, awaitingClear: false })
-  const pendingRef = useRef(pending)
-  pendingRef.current = pending
+  /** ส่งคำสั่งซื้อหรืออัปเกรดไปแล้ว รอ server ตอบ */
+  const inFlight = useRef(false)
+  const scene = useRef<TdSceneState>({ towers: [], highlight: [], preview: null, waveToken: 0, wave: 0, awaitingClear: false })
+  /** ค่าล่าสุดให้ onTileTap อ่าน โดยไม่ต้องสร้าง bridge (และฉาก) ใหม่ */
+  const tap = useRef({ building: false, pending, picked, towers: [] as LiveTower[] })
 
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const timeLeft = useCountdown(view.name === 'question' ? view.durationMs : 0, view)
@@ -91,6 +92,18 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
   const buildLeft = useCountdown(building ? TD_PLACEMENT_SECONDS * 1000 : 0, view)
 
   const busy = spawning || monsters > 0
+  const towers = state?.towers ?? []
+  tap.current = { building, pending, picked, towers }
+  const pickedTower = towers.find((tower) => tower.tile === picked)
+  scene.current.towers = towers.map(toSceneTower)
+  scene.current.highlight = building && pending
+    ? TD_BUILD_TILES.filter((tile) => !towers.some((tower) => tower.tile === tile))
+    : []
+  scene.current.preview = !building || picked === null ? null
+    : pickedTower ? { ...toSceneTower(pickedTower), ghost: false }
+      : pending ? { ...toSceneTower({ tile: picked, type: pending, level: 1 }), ghost: true }
+        : null
+
   // ระหว่างระลอกบุกไม่มีคำถาม จึงเร่งมอนให้จบเร็ว (ฉากเร่งความเร็วเมื่อ awaitingClear)
   scene.current.awaitingClear = ending || view.name === 'wave' || (view.name === 'done' && busy)
 
@@ -105,23 +118,39 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
     socket.emit('td-wave')
   }, [socket])
 
-  const buy = useCallback((pad: number) => {
-    const size = pendingRef.current
-    if (!size || slot.current || sending.current || !socket.connected) return
-    slot.current = { pad, size }
+  const send = useCallback((event: 'td-buy' | 'td-upgrade', payload: { tower?: TowerSize; tile: number }) => {
+    if (inFlight.current || sending.current || !socket.connected) return
+    inFlight.current = true
     setBuying(true)
-    socket.emit('td-buy', { tower: size })
+    socket.emit(event, payload)
   }, [socket])
+
+  const tapTile = useCallback((tile: number) => {
+    const now = tap.current
+    if (!now.building || inFlight.current) return
+    const occupied = (at: number) => now.towers.some((tower) => tower.tile === at)
+
+    if (now.pending) {
+      if (!TD_BUILD_TILES.includes(tile) || occupied(tile)) return
+      // แตะช่องเดิมซ้ำ = ยืนยันวาง
+      if (now.picked === tile) send('td-buy', { tower: now.pending, tile })
+      else setPicked(tile)
+      return
+    }
+    // ภาพป้อมสูงเกินหนึ่งช่อง แตะส่วนบนก็นับเป็นป้อมช่องล่าง
+    const found = [tile, tile + TD_COLS].find(occupied)
+    setPicked(found ?? null)
+  }, [send])
 
   const bridge = useMemo<TdBridge>(() => ({
     getState: () => scene.current,
     onLeak: (damage = 0) => setIncoming((value) => Math.max(0, value - damage)),
-    onPadTap: buy,
+    onTileTap: tapTile,
     onMonstersChange: (count) => {
       setMonsters(count)
       if (count > 0) setSpawning(false)
     },
-  }), [buy])
+  }), [tapTile])
 
   useEffect(() => {
     onAnimating(busy)
@@ -136,16 +165,16 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
     const apply = (next: TowerState) => {
       setState(next)
       setClock({ ms: next.game_remaining_ms })
-      scene.current.pads = pads.current = syncPads(session.roomPlayerId, pads.current, next.towers)
     }
     /** server ส่งสถานะใหม่มา ล้างของค้างจากขั้นก่อน */
     const show = (next: View, data: TowerState) => {
       window.clearTimeout(timer.current)
       apply(data)
       sending.current = false
-      slot.current = null
+      inFlight.current = false
       setBuying(false)
       setPending(null)
+      setPicked(null)
       setSelected(undefined)
       setFeedback(null)
       setView(next)
@@ -164,16 +193,10 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
       later(requestNext)
     }
     const onBought = (data: TowerState) => {
-      const placed = slot.current
-      if (placed) {
-        // วางตรงจุดที่แตะก่อน syncPads จึงไม่ไปเลือกจุดให้เอง
-        const next = pads.current.map((pad, index) => (
-          index === placed.pad ? { ...pad, stack: { ...pad.stack, [placed.size]: pad.stack[placed.size] + 1 } } : pad
-        ))
-        pads.current = next
-      }
-      slot.current = null
+      inFlight.current = false
       setBuying(false)
+      // ซื้อใหม่กลับไปหน้าร้าน อัปเกรดยังเลือกป้อมเดิมไว้
+      if (tap.current.pending) setPicked(null)
       setPending(null)
       apply(data)
     }
@@ -185,6 +208,7 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
       scene.current.verdict = { damage: result.damage, enemyPower: result.enemy_power }
       scene.current.waveToken += 1
       setPending(null)
+      setPicked(null)
       setView({ name: 'wave' })
       setFeedback({
         correct: result.damage === 0,
@@ -214,7 +238,7 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
       window.clearTimeout(timer.current)
       Object.entries(events).forEach(([event, handler]) => socket.off(event, handler))
     }
-  }, [socket, session.roomPlayerId, requestNext])
+  }, [socket, requestNext])
 
   const waving = useRef(false)
   waving.current = view.name === 'wave'
@@ -272,60 +296,75 @@ export default function TdPlay({ socket, session, started, joinCount, ending, on
       selected={selected}
       feedback={feedback}
       onAnswer={!selected && timeLeft > 0 ? answer : undefined}
+      framed
+      footer={view.name === 'build' && !ending && (
+        <div className="placement-layer is-compact">
+          <div className="placement-card is-compact">
+            <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}>⏳ {buildLeft}s</span>
+            {pending ? (
+              <>
+                <span className="placement-hint">
+                  {picked === null
+                    ? `${towerType(pending).name}: แตะช่องที่สว่าง`
+                    : 'แตะช่องเดิมอีกครั้งเพื่อวาง'}
+                </span>
+                {picked !== null && (
+                  <button type="button" className="placement-skip" disabled={buying} onClick={() => send('td-buy', { tower: pending, tile: picked })}>✓ วางตรงนี้</button>
+                )}
+                <button type="button" className="placement-back" disabled={buying} onClick={() => { setPending(null); setPicked(null) }}>← กลับ</button>
+              </>
+            ) : pickedTower ? (
+              <>
+                <span className="placement-hint">
+                  {towerType(pickedTower.type).name} {LEVEL_NAMES[pickedTower.level - 1]} · พลัง {view.build.shop[pickedTower.type].power[pickedTower.level - 1]}
+                </span>
+                {pickedTower.level < TD_MAX_LEVEL ? (
+                  <button
+                    type="button"
+                    className="placement-skip"
+                    disabled={buying || (state?.coins ?? 0) < view.build.shop[pickedTower.type].cost}
+                    onClick={() => send('td-upgrade', { tile: pickedTower.tile })}
+                  >
+                    ⬆ อัปเป็น {LEVEL_NAMES[pickedTower.level]} 🪙 {view.build.shop[pickedTower.type].cost} (พลัง {view.build.shop[pickedTower.type].power[pickedTower.level]})
+                  </button>
+                ) : <span className="placement-hint">เลเวลสูงสุดแล้ว</span>}
+                <button type="button" className="placement-back" onClick={() => setPicked(null)}>← กลับ</button>
+              </>
+            ) : (
+              <>
+                {TD_SHOP.map((size) => {
+                  const tower = towerType(size)
+                  const price = view.build.shop[size]
+                  return (
+                    <button
+                      key={size}
+                      type="button"
+                      className="tower-option"
+                      disabled={(state?.coins ?? 0) < price.cost}
+                      onClick={() => setPending(size)}
+                    >
+                      <img src={tower.sprite} alt="" />
+                      <span>
+                        <span className="tower-name">{tower.name}</span>
+                        <span className="tower-cost">🪙 {price.cost}</span>
+                        <span className="tower-damage">พลัง {price.power[0]}</span>
+                      </span>
+                    </button>
+                  )
+                })}
+                <span className="placement-hint">ระลอกหน้าแรง {view.build.next_wave_power}<br />แตะป้อมเพื่ออัปเกรด</span>
+              </>
+            )}
+            <button type="button" className="placement-skip is-wave" disabled={buying} onClick={sendWave}>Wave →</button>
+          </div>
+        </div>
+      )}
     >
       {view.name === 'loading' && (
         <div className="clear-layer">
           <div className="clear-card">
             <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
             {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
-          </div>
-        </div>
-      )}
-
-      {view.name === 'build' && !ending && (
-        <div className="placement-layer">
-          <div className="placement-card">
-            <div className="placement-head">
-              <h3 className="placement-title">
-                {pending ? 'เลือกจุดวางป้อม' : 'สร้างป้อม'} · เหรียญ 🪙 {state?.coins}
-              </h3>
-              <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}>⏳ {buildLeft}s</span>
-            </div>
-            <p className="placement-hint">
-              {pending
-                ? 'แตะวงกลมเพื่อวางป้อม (วางซ้อนจุดเดิมได้)'
-                : `ระลอกถัดไปแรง ${view.build.next_wave_power} · พลังป้อม ${state?.power ?? 0} = ดาเมจที่จะได้ · จบเกมได้โบนัสเลือดฐาน × ${POINTS_PER_HP}`}
-            </p>
-            {pending ? (
-              <div className="placement-actions">
-                <button type="button" className="placement-back" disabled={buying} onClick={() => setPending(null)}>← กลับไปเลือกรูปแบบ</button>
-                <button type="button" className="placement-skip" disabled={buying} onClick={sendWave}>ไปต่อ → Wave</button>
-              </div>
-            ) : (
-              <>
-                <div className="tower-shop">
-                  {TD_SHOP.map((size) => {
-                    const tower = towerType(size)
-                    const price = view.build.shop[size]
-                    return (
-                      <button
-                        key={size}
-                        type="button"
-                        className="tower-option"
-                        disabled={(state?.coins ?? 0) < price.cost}
-                        onClick={() => setPending(size)}
-                      >
-                        <img src={tower.sprite} alt="" />
-                        <span className="tower-name">{tower.name}</span>
-                        <span className="tower-cost">🪙 {price.cost}</span>
-                        <span className="tower-damage">พลัง {price.power}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <button type="button" className="placement-skip" onClick={sendWave}>ไปต่อ → Wave</button>
-              </>
-            )}
           </div>
         </div>
       )}

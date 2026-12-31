@@ -1,39 +1,64 @@
 import type { TowerTypeId, TowerTypeInfo } from './types'
 
-export const TD_MAP_WIDTH_PX = 1672
-export const TD_MAP_HEIGHT_PX = 941
-export const TD_MAP_WORLD_HEIGHT = 10.4
-export const TD_REF_WORLD_HEIGHT = 9.0
-export const TD_SCALE = TD_MAP_WORLD_HEIGHT / TD_REF_WORLD_HEIGHT
+export const TD_MAP_WIDTH_PX = 1024
+export const TD_MAP_HEIGHT_PX = 576
+/** แมพแบ่งเป็นช่อง วางป้อมได้ช่องละ 1 อัน เลขช่อง = แถว x TD_COLS + คอลัมน์ */
+export const TD_COLS = 16
+export const TD_ROWS = 9
 
-export const TD_WORLD_WIDTH = TD_MAP_WORLD_HEIGHT * (TD_MAP_WIDTH_PX / TD_MAP_HEIGHT_PX)
+/** โฟลเดอร์ภาพของโหมดนี้ (public/game-art/tower defend) */
+export const TD_ART = '/game-art/tower%20defend'
 
-/** เส้นทางเดินของมอนสเตอร์ (พิกเซลบนภาพ tower defend.png) */
+/** เส้นทางเดินของมอนสเตอร์ (พิกเซลบนภาพแมพ) เข้าจากซ้าย ออกข้างล่าง */
 export const TD_PATH_PIXELS: [number, number][] = [
-  [230, 585],
-  [230, 418],
-  [715, 418],
-  [715, 300],
-  [1265, 300],
-  [1265, 585],
-  [420, 585],
+  [-48, 416],
+  [230, 416],
+  [268, 402],
+  [289, 364],
+  [289, 160],
+  [302, 124],
+  [334, 102],
+  [372, 96],
+  [812, 96],
+  [846, 108],
+  [861, 134],
+  [864, 172],
+  [864, 624],
 ]
 
-/** จุดวางป้อม 6 จุด */
-export const TD_PAD_PIXELS: [number, number][] = [
-  [351, 523],
-  [490, 547],
-  [890, 547],
-  [816, 384],
-  [1143, 392],
-  [1470, 523],
+/** ช่องหญ้าว่างที่วางป้อมได้ ไม่รวมถนน น้ำ สะพาน หิน ต้นไม้  [แถว, คอลัมน์ที่ว่าง] */
+const BUILD_ROWS: [number, number[]][] = [
+  [1, [1, 3]],
+  [2, [2, 3, 5, 9, 10, 11, 12, 14]],
+  [3, [2, 3, 5, 10, 11, 12, 14, 15]],
+  [4, [1, 2, 3, 5]],
+  [5, [1, 2, 3, 5, 10, 11, 14]],
+  [6, [5, 10, 11, 12, 14]],
+  [7, [1, 4, 5, 10, 11, 12]],
 ]
+export const TD_BUILD_TILES = BUILD_ROWS.flatMap(([row, cols]) => cols.map((col) => row * TD_COLS + col))
+
+/** โหมดจำลองในเครื่องใช้ 6 จุดเหมือนเดิม */
+export const TD_LOCAL_PADS = [50, 53, 41, 43, 67, 62]
+
+export const TD_MAX_LEVEL = 3
+
+/** ภาพป้อมตามเลเวล ชุดภาพ: 0 หน้าไม้, 1 เวทมนตร์, 2 ไฟ */
+const ART_SET: Record<TowerTypeId, number> = { cannon: 0, crystal: 2, magic: 1, 'dragon-fire': 2 }
+
+export const towerSprite = (id: TowerTypeId, level = 1) => `${TD_ART}/td-tower-${ART_SET[id]}-${level}.png`
+export const towerBullet = (id: TowerTypeId) => `${TD_ART}/td-bullet-${ART_SET[id]}.png`
+
+/** range = ระยะยิง (จำนวนช่อง) ดาเมจและระยะเป็นแค่ภาพในเกมออนไลน์ */
+const tower = (id: TowerTypeId, name: string, cost: number, damage: number, range: number): TowerTypeInfo => (
+  { id, name, cost, damage, range, sprite: towerSprite(id), bullet: towerBullet(id) }
+)
 
 export const TD_TOWER_TYPES: TowerTypeInfo[] = [
-  { id: 'cannon', name: 'ปืนใหญ่', cost: 50, damage: 10, sprite: '/game-art/td-tower-0.png', bullet: '/game-art/td-bullet-0.png' },
-  { id: 'crystal', name: 'คริสตัล', cost: 100, damage: 20, sprite: '/game-art/td-tower-1.png', bullet: '/game-art/td-bullet-1.png' },
-  { id: 'magic', name: 'เวทมนตร์', cost: 150, damage: 35, sprite: '/game-art/td-tower-2.png', bullet: '/game-art/td-bullet-2.png' },
-  { id: 'dragon-fire', name: 'ไฟมังกร', cost: 250, damage: 60, sprite: '/game-art/td-tower-3.png', bullet: '/game-art/td-bullet-3.png' },
+  tower('cannon', 'หน้าไม้', 50, 10, 2.5),
+  tower('crystal', 'ไฟ', 100, 20, 3.5),
+  tower('magic', 'เวทมนตร์', 150, 35, 4.5),
+  tower('dragon-fire', 'ไฟมังกร', 250, 60, 4.5),
 ]
 
 export function towerTypeInfo(id: TowerTypeId): TowerTypeInfo {

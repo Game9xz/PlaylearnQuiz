@@ -27,7 +27,7 @@ import {
 } from './rules'
 import {
   TD_COINS_PER_CORRECT,
-  TD_PAD_PIXELS,
+  TD_LOCAL_PADS,
   TD_PLACEMENT_SECONDS,
   TD_ROUND_SIZE,
   towerTypeInfo,
@@ -106,7 +106,7 @@ export class GameEngine {
       }))
       : []
     const pads: PadState[] = mode === 'tower-defense'
-      ? TD_PAD_PIXELS.map((_, index) => ({ index, tower: null }))
+      ? TD_LOCAL_PADS.map((_, index) => ({ index, tower: null }))
       : []
 
     this.state = {
