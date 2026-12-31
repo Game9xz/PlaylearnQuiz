@@ -13,6 +13,8 @@ export interface LiveQuestion {
   options: Option[]
   time_limit: number
   started_at: string | null
+  /** classic: มีค่าเมื่อข้อปิดแล้ว */
+  closed_at?: string | null
   /** มีเฉพาะตอนต่อกลับเข้ามาระหว่างข้อ */
   remaining_ms?: number
   already_answered?: boolean
@@ -40,6 +42,9 @@ export interface RoomInfo {
   room_code: string
   game_mode: string
   status: 'waiting' | 'in_progress' | 'finished'
+  show_answer?: boolean
+  /** classic: ไปข้อถัดไปเองหลังกี่วินาที (null = ครูกดเอง) */
+  auto_next_seconds?: number | null
 }
 
 export interface PlayerSession {
@@ -49,7 +54,7 @@ export interface PlayerSession {
   name: string
 }
 
-export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing' | 'gold_quest' | 'coop_boss' | 'tower_defense'; shuffle_questions: boolean; game_minutes?: number }) =>
+export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing' | 'gold_quest' | 'coop_boss' | 'tower_defense'; shuffle_questions: boolean; game_minutes?: number; show_answer?: boolean; auto_next_seconds?: number | null }) =>
   api<{ room: RoomInfo }>('/api/rooms', { method: 'POST', body }).then((data) => data.room)
 
 export const getRoom = (code: string) =>

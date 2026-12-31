@@ -4,6 +4,7 @@ import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import RacingScene from '../game/scenes/RacingScene'
 import LiveStage, { useCountdown } from './LiveStage'
 import RaceTrack from './RaceTrack'
+import { REVEAL_MS } from './reveal'
 import { toRacer } from './race'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
@@ -28,6 +29,7 @@ interface Props {
 export default function RacePlay({ socket, session, started, joinCount }: Props) {
   const [current, setCurrent] = useState<{ question: RaceQuestion; durationMs: number } | null>(null)
   const [selected, setSelected] = useState<string>()
+  const [correct, setCorrect] = useState<string>()
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
   const [distance, setDistance] = useState(0)
   const [total, setTotal] = useState(0)
@@ -41,12 +43,13 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   }, [socket])
 
   useEffect(() => {
-    const later = () => {
+    const later = (ms = FEEDBACK_MS) => {
       window.clearTimeout(nextTimer.current)
-      nextTimer.current = window.setTimeout(requestNext, FEEDBACK_MS)
+      nextTimer.current = window.setTimeout(requestNext, ms)
     }
     const onQuestion = (question: RaceQuestion) => {
       setSelected(undefined)
+      setCorrect(undefined)
       setFeedback(null)
       setDistance(question.distance)
       setTotal(question.total_questions)
@@ -58,10 +61,11 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
       setFeedback(null)
       setDone(true)
     }
-    const onResult = (result: { isCorrect: boolean; totalScore: number }) => {
+    const onResult = (result: { isCorrect: boolean; totalScore: number; correct_option_key?: string }) => {
+      setCorrect(result.correct_option_key)
       setDistance(result.totalScore)
       setFeedback({ correct: result.isCorrect, text: result.isCorrect ? 'ถูกต้อง! +1 เมตร' : 'ยังไม่ถูก' })
-      later()
+      later(result.correct_option_key ? REVEAL_MS : FEEDBACK_MS)
     }
     const onError = ({ message }: { message: string }) => {
       if (message === 'NO_ACTIVE_GAME') return
@@ -126,6 +130,7 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
       timeLeft={timeLeft}
       chips={[`🏁 ${distance}/${total} เมตร`]}
       selected={selected}
+      correct={correct}
       feedback={feedback}
       onAnswer={!selected && timeLeft > 0 ? answer : undefined}
     />

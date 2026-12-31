@@ -10,6 +10,8 @@ import { useToast } from '../components/Toast'
 import type { GameMode } from '../types'
 
 const GAME_MINUTES = [3, 5, 7, 10]
+const NEXT_SECONDS = [3, 5, 7, 10]
+const DEFAULT_NEXT_SECONDS = 5
 /** Tower Defense ต้องตอบ 30 ข้อถึงจะครบ 10 ระลอก จึงไม่มี 3 นาที */
 const TD_MINUTES = [5, 7, 10]
 const defaultMinutes = (mode: GameMode) => (mode === 'tower-defense' ? 10 : 7)
@@ -34,6 +36,9 @@ export default function Host() {
   const [mode, setMode] = useState<GameMode>('classic')
   const [step, setStep] = useState<'select' | 'settings'>('select')
   const [shuffle, setShuffle] = useState(true)
+  const [showAnswer, setShowAnswer] = useState(true)
+  const [autoNext, setAutoNext] = useState(false)
+  const [nextSeconds, setNextSeconds] = useState(DEFAULT_NEXT_SECONDS)
 
   const bank = banks.find((item) => item.id === bankId) ?? banks[0]
   const selectedMode = GAME_MODES.find((gameMode) => gameMode.id === mode) ?? GAME_MODES[0]
@@ -54,6 +59,8 @@ export default function Host() {
         game_mode: liveMode,
         shuffle_questions: shuffle,
         game_minutes: gameMinutes,
+        show_answer: showAnswer,
+        auto_next_seconds: liveMode === 'classic' && autoNext ? nextSeconds : null,
       })
       navigate(`/live/host/${room.room_code}`)
     } catch (error) {
@@ -64,6 +71,9 @@ export default function Host() {
 
   const resetSettings = () => {
     setShuffle(true)
+    setShowAnswer(true)
+    setAutoNext(false)
+    setNextSeconds(DEFAULT_NEXT_SECONDS)
     setGameMinutes(defaultMinutes(mode))
   }
 
@@ -143,7 +153,7 @@ export default function Host() {
                 Host Now
               </Button>
 
-              <p className="muted">เกมออนไลน์ใช้คำถามทั้งชุด ตั้งได้เฉพาะลำดับคำถาม</p>
+              <p className="muted">เกมออนไลน์ใช้คำถามทั้งชุด</p>
 
               <h2 className="host-settings-subtitle">{selectedMode.name} Settings</h2>
 
@@ -194,6 +204,52 @@ export default function Host() {
                     </button>
                   </div>
                 </div>
+
+                <div className="host-setting-line">
+                  <div>
+                    <strong>เฉลยเมื่อตอบผิด</strong>
+                    <small>{liveMode === 'classic' ? 'โชว์ข้อที่ถูกบนจอนักเรียนตอนจบข้อ' : 'โชว์ข้อที่ถูกให้คนที่ตอบผิดเห็นทันที'}</small>
+                  </div>
+                  <div className="host-segmented">
+                    {[true, false].map((value) => (
+                      <button key={String(value)} type="button" className={showAnswer === value ? 'active' : ''} aria-pressed={showAnswer === value} onClick={() => setShowAnswer(value)}>
+                        {value ? 'เปิด' : 'ปิด'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {liveMode === 'classic' && (
+                  <div className="host-setting-line">
+                    <div>
+                      <strong>การไปข้อถัดไป</strong>
+                      <small>อัตโนมัติ: ครูยังกดข้ามหรือหยุดไว้อธิบายได้</small>
+                    </div>
+                    <div className="host-segmented">
+                      {[false, true].map((value) => (
+                        <button key={String(value)} type="button" className={autoNext === value ? 'active' : ''} aria-pressed={autoNext === value} onClick={() => setAutoNext(value)}>
+                          {value ? 'ไปต่ออัตโนมัติ' : 'ครูกดเอง'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {liveMode === 'classic' && autoNext && (
+                  <div className="host-setting-line">
+                    <div>
+                      <strong>เว้นช่วงก่อนข้อถัดไป</strong>
+                      <small>เวลาดูเฉลยและอันดับหลังจบข้อ</small>
+                    </div>
+                    <div className="host-segmented">
+                      {NEXT_SECONDS.map((seconds) => (
+                        <button key={seconds} type="button" className={nextSeconds === seconds ? 'active' : ''} aria-pressed={nextSeconds === seconds} onClick={() => setNextSeconds(seconds)}>
+                          {seconds} วินาที
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
 
               <div className="host-settings-footer">

@@ -4,6 +4,8 @@ import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import GoldQuestScene, { type ChestReward } from '../game/scenes/GoldQuestScene'
 import { useToast } from '../components/Toast'
 import LiveStage, { useCountdown } from './LiveStage'
+import QuestionPage from './QuestionPage'
+import { REVEAL_MS } from './reveal'
 import { toRacer } from './race'
 import { formatClock } from './clock'
 
@@ -48,6 +50,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
   const [selected, setSelected] = useState<string>()
   /** ส่งคำสั่งเปิดหีบหรือขโมยไปแล้ว กันกดซ้ำ */
   const [picked, setPicked] = useState(false)
+  const [correct, setCorrect] = useState<string>()
   const [opened, setOpened] = useState<{ chest: number; reward: ChestReward }>()
   const pickedChest = useRef(0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
@@ -61,9 +64,9 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
   }, [socket])
 
   useEffect(() => {
-    const later = (step: () => void) => {
+    const later = (step: () => void, ms = FEEDBACK_MS) => {
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(step, FEEDBACK_MS)
+      timer.current = window.setTimeout(step, ms)
     }
     /** server ส่งสถานะใหม่มา ล้างของค้างจากขั้นก่อน */
     const show = (next: View, state?: Partial<GoldState>) => {
@@ -73,6 +76,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       setSelected(undefined)
       setPicked(false)
       setOpened(undefined)
+      setCorrect(undefined)
       setFeedback(null)
       setView(next)
     }
@@ -86,13 +90,14 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       if (state.gold === undefined) later(open)
       else open()
     }
-    const onResult = (result: { isCorrect: boolean; totalScore: number }) => {
+    const onResult = (result: { isCorrect: boolean; totalScore: number; correct_option_key?: string }) => {
+      setCorrect(result.correct_option_key)
       setGold(result.totalScore)
       setFeedback({
         correct: result.isCorrect,
         text: result.isCorrect ? 'ถูกต้อง! เลือกหีบ 1 ใบ' : 'ยังไม่ถูก',
       })
-      later(result.isCorrect ? () => show({ name: 'chest' }) : requestNext)
+      later(result.isCorrect ? () => show({ name: 'chest' }) : requestNext, result.correct_option_key ? REVEAL_MS : FEEDBACK_MS)
     }
     const onChest = (result: { reward: ChestReward; amount: number; totalScore: number }) => {
       setGold(result.totalScore)
@@ -170,6 +175,23 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
     })
   }
 
+  const status = `💰 ${gold} ทอง${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`
+
+  // ตอนมีคำถามแสดงหน้าตอบเต็มหน้า ตอบเสร็จจึงสลับไปฉากเกม
+  if (view.name === 'question') {
+    return (
+      <QuestionPage
+        question={view.question}
+        timeLeft={timeLeft}
+        status={status}
+        selected={selected}
+        correct={correct}
+        feedback={feedback}
+        onAnswer={!selected && timeLeft > 0 ? answer : undefined}
+      />
+    )
+  }
+
   return (
     <LiveStage
       modeName="Gold Quest"
@@ -180,12 +202,9 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
           onPickChest={openChest}
         />
       )}
-      question={view.name === 'question' ? view.question : undefined}
-      timeLeft={timeLeft}
-      status={`💰 ${gold} ทอง${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`}
-      selected={selected}
+      timeLeft={0}
+      status={status}
       feedback={feedback}
-      onAnswer={!selected && timeLeft > 0 ? answer : undefined}
     >
       {view.name === 'loading' && (
         <div className="clear-layer">
