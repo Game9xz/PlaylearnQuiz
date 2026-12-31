@@ -68,6 +68,7 @@ export async function resumePlayerInGame(roomId: string, roomPlayerId: string) {
        FROM session_questions sq
        WHERE sq.session_id = $1
          AND sq.started_at IS NOT NULL
+         AND sq.closed_at IS NULL
          AND clock_timestamp() < sq.started_at + (sq.time_limit * INTERVAL '1 second')
        ORDER BY sq.question_order DESC
        LIMIT 1`,

@@ -56,6 +56,7 @@ export async function startSessionQuestion(sessionQuestionId: number) {
       `SELECT
          COALESCE(BOOL_OR(
            started_at IS NOT NULL
+           AND closed_at IS NULL
            AND NOW() <= started_at + (time_limit * INTERVAL '1 second')
          ), FALSE) AS has_open_question,
          COALESCE(BOOL_OR(
@@ -145,6 +146,7 @@ export async function submitAnswer(data: SubmitAnswerInput) {
      gs.status,
      (
        sq.started_at IS NOT NULL
+       AND sq.closed_at IS NULL
        AND NOW() <= sq.started_at
          + (sq.time_limit * INTERVAL '1 second')
      ) AS is_within_time,
@@ -298,14 +300,50 @@ export async function submitAnswer(data: SubmitAnswerInput) {
   }
 }
 
+// ---------- ปิดข้อ ----------
+// คืน true เฉพาะคำขอที่ปิดได้จริง จึงแจ้งผลข้อครั้งเดียว
+// onlyIfAllAnswered: ปิดก่อนหมดเวลาเมื่อผู้เล่นในเกมตอบครบทุกคน รวมคนที่หลุดชั่วคราว
+// (หลุดแล้วไม่กลับมา ข้อจะปิดตอนหมดเวลาแทน)
+export async function closeQuestion(
+  sessionQuestionId: number,
+  onlyIfAllAnswered: boolean,
+) {
+  const result = await pool.query(
+    `UPDATE session_questions sq
+     SET closed_at = NOW()
+     WHERE sq.session_question_id = $1
+       AND sq.started_at IS NOT NULL
+       AND sq.closed_at IS NULL
+       AND (
+         NOT $2::boolean
+         OR NOT EXISTS (
+           SELECT 1
+           FROM session_players sp
+           WHERE sp.session_id = sq.session_id
+             AND NOT EXISTS (
+               SELECT 1
+               FROM answers a
+               WHERE a.session_question_id = sq.session_question_id
+                 AND a.session_player_id = sp.session_player_id
+             )
+         )
+       )`,
+    [sessionQuestionId, onlyIfAllAnswered],
+  );
+
+  return result.rowCount === 1;
+}
+
 // ---------- สรุปผลข้อ ----------
-// สรุปผลเมื่อหมดเวลา: เฉลย + อันดับ (คืน null ถ้าเกมจบไปแล้ว)
+// สรุปผลเมื่อปิดข้อ: เฉลย + อันดับ (คืน null ถ้าเกมจบไปแล้ว)
 export async function getQuestionResult(sessionQuestionId: number) {
   const questionResult = await pool.query(
-    `SELECT sq.session_id, sq.correct_option_key
+    `SELECT sq.session_id, sq.correct_option_key, r.show_answer
      FROM session_questions sq
      JOIN game_sessions gs
        ON gs.session_id = sq.session_id
+     JOIN rooms r
+       ON r.room_id = gs.room_id
      WHERE sq.session_question_id = $1
        AND gs.status = 'in_progress'`,
     [sessionQuestionId],
@@ -315,7 +353,7 @@ export async function getQuestionResult(sessionQuestionId: number) {
     return null;
   }
 
-  const { session_id, correct_option_key } = questionResult.rows[0];
+  const { session_id, correct_option_key, show_answer } = questionResult.rows[0];
 
   const leaderboardResult = await pool.query(
     `SELECT
@@ -335,6 +373,7 @@ export async function getQuestionResult(sessionQuestionId: number) {
   return {
     session_question_id: sessionQuestionId,
     correct_option_key,
+    show_answer: show_answer as boolean,
     leaderboard: leaderboardResult.rows,
   };
 }

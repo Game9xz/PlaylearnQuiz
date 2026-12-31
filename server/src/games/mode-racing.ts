@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { revealAnswer } from "./reveal";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
 
@@ -325,6 +326,7 @@ export async function submitRacingAnswer(data: {
       isCorrect,
       scoreEarned: meters,
       totalScore: distance + meters,
+      correctKey: current.correct_option_key as string,
       finished: progress.served >= progress.total,
     };
   } catch (error) {
@@ -415,6 +417,7 @@ export async function handleRacingAnswer(
     scoreEarned: result.scoreEarned,
     totalScore: result.totalScore,
     finished: result.finished,
+    ...(await revealAnswer(roomId, result.isCorrect, result.correctKey)),
   });
 
   io.to(`host:${roomCode}`).emit("score-updated", {

@@ -36,6 +36,15 @@ const createRoomSchema = z.object({
 
   // เวลาเกม (นาที) ใช้กับโหมด gold_quest, coop_boss และ tower_defense
   game_minutes: z.number().int().min(1).max(30).default(7),
+
+  // ตอบผิดแล้วเฉลยข้อที่ถูก
+  show_answer: z.boolean().default(true),
+
+  // classic: เว้นกี่วินาทีแล้วไปข้อถัดไปเอง (null = ครูกดเอง)
+  auto_next_seconds: z
+    .union([z.literal(3), z.literal(5), z.literal(7), z.literal(10)])
+    .nullable()
+    .default(null),
 });
 
 const joinRoomSchema = z.object({
@@ -79,6 +88,11 @@ export async function createRoomController(req: AuthRequest, res: Response) {
       gameMode: validation.data.game_mode,
       shuffleQuestions: validation.data.shuffle_questions,
       gameMinutes: validation.data.game_minutes,
+      showAnswer: validation.data.show_answer,
+      autoNextSeconds:
+        validation.data.game_mode === "classic"
+          ? validation.data.auto_next_seconds
+          : null,
     });
 
     // 4. ตรวจสอบ Question Set

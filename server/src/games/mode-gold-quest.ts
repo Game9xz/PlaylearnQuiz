@@ -1,4 +1,5 @@
 import { randomInt } from "crypto";
+import { revealAnswer } from "./reveal";
 import type { PoolClient } from "pg";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
@@ -340,6 +341,7 @@ export function submitGoldAnswer(data: {
       isCorrect,
       chests: isCorrect ? CHEST_COUNT : 0,
       totalScore: player.total_score,
+      correctKey: question.correct_option_key as string,
     };
   });
 }
@@ -515,7 +517,11 @@ export async function handleGoldAnswer(
     return;
   }
 
-  socket.emit("answer-result", result);
+  const { correctKey, ...visible } = result;
+  socket.emit("answer-result", {
+    ...visible,
+    ...(await revealAnswer(roomId, visible.isCorrect, correctKey)),
+  });
 }
 
 export function registerGoldQuestHandlers(io: Server, socket: Socket) {
