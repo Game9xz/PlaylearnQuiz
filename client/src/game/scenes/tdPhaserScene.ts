@@ -12,9 +12,19 @@ import {
 import { STAGE_H, STAGE_W, unitsToPx } from '../stageMath'
 import type { EngineState, TowerTypeId } from '../types'
 
+/** ค่าที่ฉากใช้จริง เกมออนไลน์ไม่มี EngineState ครบ */
+export interface TdSceneState extends Pick<EngineState, 'pads' | 'waveToken' | 'wave' | 'awaitingClear'> {
+  /**
+   * ผลที่ server ตัดสินแล้วของระลอกล่าสุด: ดาเมจที่ฐานโดน และแรงของศัตรู
+   * ไม่ส่ง = ผลขึ้นกับการยิงในฉาก (ตัวจำลองในเครื่อง)
+   */
+  verdict?: { damage: number; enemyPower: number }
+}
+
 export interface TdBridge {
-  getState: () => EngineState
-  onLeak: () => void
+  getState: () => TdSceneState
+  /** damage = ส่วนของความเสียหายที่มอนตัวนี้ถือมา (เกมออนไลน์) */
+  onLeak: (damage?: number) => void
   onPadTap: (index: number) => void
   onMonstersChange: (count: number) => void
 }
@@ -42,6 +52,10 @@ for (let i = 0; i < PATH.length - 1; i += 1) {
 }
 const PATH_END = PATH[PATH.length - 1]
 
+/** เกมออนไลน์: มอนที่ต้องไม่รอดจะตายก่อนถึงตรงนี้ของเส้นทาง */
+const DEATH_LINE = 0.9
+const ARMOR_SCALE = 1.25
+const ARMOR_COLOR = 0xcbd5e1
 const TOWER_RANGE = 210
 const FIRE_COOLDOWN = 620
 const MONSTER_SPEED_MULT = 36
@@ -68,6 +82,8 @@ interface TowerEntry {
   index: number
   id: TowerTypeId
   sprite: Phaser.GameObjects.Image
+  label: Phaser.GameObjects.Text
+  count: number
   nextFire: number
 }
 
@@ -130,7 +146,7 @@ class TdScene extends Phaser.Scene {
 
     if (state.waveToken !== this.lastWaveToken && state.waveToken > 0) {
       this.lastWaveToken = state.waveToken
-      this.spawnWave(state.wave)
+      this.spawnWave(state.wave, state.verdict)
     }
 
     // ระหว่างรอเคลียร์มอนก่อนจบเกม ให้มอนเดินเร็วขึ้น (ป้อมก็ยิงเร็วตาม)
@@ -144,25 +160,49 @@ class TdScene extends Phaser.Scene {
     }
   }
 
-  private syncTowers(state: EngineState): void {
+  private syncTowers(state: TdSceneState): void {
     state.pads.forEach((pad, index) => {
-      const existing = this.towerEntries.find((entry) => entry.index === index)
+      let existing = this.towerEntries.find((entry) => entry.index === index)
+      const count = pad.count ?? 1
+      // ป้อมบนจุดนี้เปลี่ยนแบบหรือจำนวน (ซ้อนป้อม) ให้สร้างใหม่
+      if (existing && pad.tower && (existing.id !== pad.tower || existing.count !== count)) {
+        this.removeTower(existing)
+        existing = undefined
+      }
       if (pad.tower && !existing) {
         const info = towerTypeInfo(pad.tower)
         const sprite = this.add.image(PADS[index].x, PADS[index].y, info.sprite)
         sprite.setDisplaySize(sprite.width * (TOWER_HEIGHT / sprite.height), TOWER_HEIGHT)
         sprite.setOrigin(0.5, 0.75)
         sprite.setDepth(6)
-        this.towerEntries.push({ index, id: pad.tower, sprite, nextFire: 0 })
+        const label = this.add.text(PADS[index].x + 30, PADS[index].y + 16, count > 1 ? `×${count}` : '', {
+          fontSize: '24px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#1f2937',
+          strokeThickness: 5,
+        })
+        label.setOrigin(0.5)
+        label.setDepth(9)
+        this.towerEntries.push({ index, id: pad.tower, sprite, label, count, nextFire: 0 })
       } else if (!pad.tower && existing) {
-        existing.sprite.destroy()
-        this.towerEntries = this.towerEntries.filter((entry) => entry !== existing)
+        this.removeTower(existing)
       }
     })
   }
 
-  private spawnWave(wave: number): void {
+  private removeTower(tower: TowerEntry): void {
+    tower.sprite.destroy()
+    tower.label.destroy()
+    this.towerEntries = this.towerEntries.filter((entry) => entry !== tower)
+  }
+
+  private spawnWave(wave: number, verdict?: TdSceneState['verdict']): void {
     const config = tdWaveConfig(wave)
+    // จำนวนมอนที่หลุดตามสัดส่วนความเสียหาย เอาตัวท้ายแถว
+    const leaks = verdict && verdict.damage > 0
+      ? Math.min(config.count, Math.ceil((config.count * verdict.damage) / verdict.enemyPower))
+      : 0
     for (let i = 0; i < config.count; i += 1) {
       const key = MONSTER_KEYS[(wave + i) % MONSTER_KEYS.length]
       const monster = this.add.image(PATH[0].x, PATH[0].y, key)
@@ -173,10 +213,23 @@ class TdScene extends Phaser.Scene {
       monster.setData('speed', config.speedPerSecond * MONSTER_SPEED_MULT)
       monster.setData('hp', config.hp)
       monster.setData('maxHp', config.hp)
+      if (verdict) {
+        const leaker = i >= config.count - leaks
+        monster.setData('leaker', leaker)
+        monster.setData('damage', leaker ? verdict.damage / leaks : 0)
+        // ตัวที่จะหลุดเป็นมอนเกราะ ให้เห็นตั้งแต่แรกว่าป้อมยิงไม่เข้า
+        if (leaker) {
+          monster.setScale(monster.scaleX * ARMOR_SCALE, monster.scaleY * ARMOR_SCALE)
+          const shield = this.add.text(PATH[0].x, PATH[0].y, '🛡️', { fontSize: '22px' })
+          shield.setOrigin(0.5)
+          shield.setDepth(9)
+          monster.setData('shield', shield)
+        }
+      }
 
       const barBg = this.add.rectangle(PATH[0].x, PATH[0].y, 46, 7, 0x1f2937, 0.85)
       barBg.setDepth(7)
-      const bar = this.add.rectangle(PATH[0].x, PATH[0].y, 44, 5, 0x22c55e, 1)
+      const bar = this.add.rectangle(PATH[0].x, PATH[0].y, 44, 5, monster.getData('leaker') ? ARMOR_COLOR : 0x22c55e, 1)
       bar.setDepth(8)
       monster.setData('barBg', barBg)
       monster.setData('bar', bar)
@@ -201,10 +254,18 @@ class TdScene extends Phaser.Scene {
       barBg.setPosition(point.x, point.y - 46)
       bar.setPosition(point.x - 22 * (1 - ratio), point.y - 46)
       bar.setSize(44 * ratio, 5)
+      const shield = monster.getData('shield') as Phaser.GameObjects.Text | undefined
+      shield?.setPosition(point.x - 34, point.y - 46)
+
+      if (monster.getData('leaker') === false && dist >= PATH_TOTAL * DEATH_LINE) {
+        this.removeMonster(monster)
+        continue
+      }
 
       if (dist >= PATH_TOTAL) {
+        const damage = monster.getData('damage') as number | undefined
         this.removeMonster(monster)
-        this.bridge.onLeak()
+        this.bridge.onLeak(damage)
       }
     }
   }
@@ -234,14 +295,17 @@ class TdScene extends Phaser.Scene {
     }
   }
 
+  /** ยิงตัวธรรมดาที่ใกล้สุดก่อน ไม่มีแล้วจึงยิงมอนเกราะ */
   private findTarget(x: number, y: number): Phaser.GameObjects.Image | null {
     let best: Phaser.GameObjects.Image | null = null
     let bestDist = Number.POSITIVE_INFINITY
     for (const monster of this.monsters) {
       const d = Phaser.Math.Distance.Between(x, y, monster.x, monster.y)
-      if (d <= TOWER_RANGE && d < bestDist) {
+      // มอนเกราะบวกระยะสมมติเท่าระยะยิง จึงแพ้ตัวธรรมดาเสมอ
+      const score = monster.getData('leaker') ? d + TOWER_RANGE : d
+      if (d <= TOWER_RANGE && score < bestDist) {
         best = monster
-        bestDist = d
+        bestDist = score
       }
     }
     return best
@@ -249,13 +313,15 @@ class TdScene extends Phaser.Scene {
 
   private damageMonster(monster: Phaser.GameObjects.Image, damage: number): void {
     if (!this.monsters.includes(monster)) return
-    const hp = (monster.getData('hp') as number) - damage
+    // server ตัดสินแล้วว่าตัวนี้หลุด กระสุนโดนเกราะ เลือดไม่ลด
+    const armored = monster.getData('leaker') === true
+    const hp = (monster.getData('hp') as number) - (armored ? 0 : damage)
     monster.setData('hp', hp)
     if (hp <= 0) {
       this.removeMonster(monster)
       return
     }
-    monster.setTint(0xffd0d0)
+    monster.setTint(armored ? 0xb8c4d6 : 0xffd0d0)
     this.time.delayedCall(90, () => monster.clearTint())
   }
 
@@ -263,6 +329,7 @@ class TdScene extends Phaser.Scene {
     const barBg = monster.getData('barBg') as Phaser.GameObjects.Rectangle | undefined
     const bar = monster.getData('bar') as Phaser.GameObjects.Rectangle | undefined
     barBg?.destroy()
+    ;(monster.getData('shield') as Phaser.GameObjects.Text | undefined)?.destroy()
     bar?.destroy()
     monster.destroy()
     this.monsters = this.monsters.filter((item) => item !== monster)

@@ -15,7 +15,7 @@ import Leaderboard from '../live/Leaderboard'
 import RaceTrack from '../live/RaceTrack'
 import { toRacer } from '../live/race'
 import { downloadGameExcel } from '../api/history'
-import { scoreUnit } from '../live/units'
+import { scoreUnit, towerNote } from '../live/units'
 import { formatClock } from '../live/clock'
 import CoopBossScene from '../game/scenes/CoopBossScene'
 import { useStageScale } from '../game/GameStage'
@@ -46,7 +46,10 @@ export default function LiveHost() {
   const [mode, setMode] = useState('')
   // racing และ gold quest: ระยะทางหรือทองของแต่ละคน มาจาก score-updated
   const [scores, setScores] = useState<Record<string, number>>({})
-  // gold quest และ coop boss: เวลาเกมที่เหลือ
+  // tower defense: ระลอกที่แต่ละคนผ่านแล้ว และเลือดฐาน
+  const [waves, setWaves] = useState<Record<string, number>>({})
+  const [hps, setHps] = useState<Record<string, number>>({})
+  // gold quest, coop boss และ tower defense: เวลาเกมที่เหลือ
   const [clock, setClock] = useState<{ ms: number } | null>(null)
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const [boss, setBoss] = useState<Boss>()
@@ -72,6 +75,14 @@ export default function LiveHost() {
     setScores((all) => ({
       ...all,
       ...Object.fromEntries(standings.players.map((p) => [String(p.room_player_id), p.total_score])),
+    }))
+    setWaves((all) => ({
+      ...all,
+      ...Object.fromEntries(standings.players.map((p) => [String(p.room_player_id), p.wave ?? 0])),
+    }))
+    setHps((all) => ({
+      ...all,
+      ...Object.fromEntries(standings.players.map((p) => [String(p.room_player_id), p.hp ?? 100])),
     }))
   }, [code])
 
@@ -107,7 +118,13 @@ export default function LiveHost() {
       setAnswered(0)
       setCurrent({ question, durationMs: question.time_limit * 1000 })
     })
-    socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number }) => {
+    socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number; wave?: number; hp?: number }) => {
+      if (update.wave !== undefined) {
+        setWaves((all) => ({ ...all, [String(update.room_player_id)]: update.wave! }))
+      }
+      if (update.hp !== undefined) {
+        setHps((all) => ({ ...all, [String(update.room_player_id)]: update.hp! }))
+      }
       setAnswered((count) => (count === null ? null : count + 1))
       setScores((all) => ({ ...all, [String(update.room_player_id)]: update.totalScore }))
       // โหมดอื่นไม่ใช้ค่านี้
@@ -182,7 +199,7 @@ export default function LiveHost() {
         <div className="panel mode-results game-result">
           <h1 className="h1">จบเกมแล้ว!</h1>
           {boss && <BossOutcome boss={boss} />}
-          <Leaderboard rows={board} unit={scoreUnit(mode)} />
+          <Leaderboard rows={board.map(towerNote)} unit={scoreUnit(mode)} />
           <Button variant="secondary" disabled={busy} onClick={() => run(() => downloadGameExcel(code))}>⬇ ดาวน์โหลดผล Excel</Button>
           <Button variant="cyan" onClick={() => navigate('/host')}>เปิดห้องใหม่</Button>
         </div>
@@ -232,6 +249,7 @@ export default function LiveHost() {
 
   // อันดับสดของโหมดที่ผู้เล่นเดินเกมเอง คะแนนเท่ากันได้อันดับเดียวกัน (racing ตอนจบ server ตัดสินด้วยเวลา)
   const sorted = players
+    // tower defense เริ่มที่ 500 (เลือดฐาน 100 x 5)
     .map((player) => ({ ...player, total_score: scores[String(player.room_player_id)] ?? 0 }))
     .filter((player) => player.connection_status === 'connected' || player.total_score > 0)
     .sort((a, b) => b.total_score - a.total_score)
@@ -272,6 +290,30 @@ export default function LiveHost() {
           </Button>
         </div>
         <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="ทอง" /></div>
+      </Shell>
+    )
+  }
+
+  if (mode === 'tower_defense') {
+    return (
+      <Shell title={`ห้อง ${code}`}>
+        <div className="banner" style={{ textAlign: 'center' }}>
+          <h3>🏰 Tower Defense · ผู้เล่น {connected.length} คน</h3>
+          <span className="banner-code">⌛ {clock ? formatClock(gameLeft) : '--:--'}</span>
+        </div>
+        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
+          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+            🏁 จบเกม
+          </Button>
+        </div>
+        <div className="panel" style={{ marginTop: 16 }}>
+          <Leaderboard
+            rows={rows.map((row) => ({
+              ...row,
+              note: `🏰 ${hps[String(row.room_player_id)] ?? 100} · ระลอก ${waves[String(row.room_player_id)] ?? 0}/10`,
+            }))}
+          />
+        </div>
       </Shell>
     )
   }

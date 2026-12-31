@@ -29,6 +29,11 @@ export interface Standing {
   player_name: string
   total_score: number
   rank: number
+  /** ข้อความเสริมใต้ชื่อ */
+  note?: string
+  /** เฉพาะ tower defense */
+  base_hp?: number
+  damage_dealt?: number
 }
 
 export interface RoomInfo {
@@ -44,7 +49,7 @@ export interface PlayerSession {
   name: string
 }
 
-export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing' | 'gold_quest' | 'coop_boss'; shuffle_questions: boolean; game_minutes?: number }) =>
+export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing' | 'gold_quest' | 'coop_boss' | 'tower_defense'; shuffle_questions: boolean; game_minutes?: number }) =>
   api<{ room: RoomInfo }>('/api/rooms', { method: 'POST', body }).then((data) => data.room)
 
 export const getRoom = (code: string) =>
@@ -63,7 +68,7 @@ export const getSessionQuestions = (code: string) =>
 
 /** อันดับกลางเกมและเวลาเกมที่เหลือ (ครูเท่านั้น) */
 export const getLiveStandings = (code: string) =>
-  api<{ game_remaining_ms: number; players: Omit<Standing, 'rank'>[] }>(`/api/rooms/${code}/session/standings`)
+  api<{ game_remaining_ms: number; players: (Omit<Standing, 'rank'> & { wave?: number; hp?: number })[] }>(`/api/rooms/${code}/session/standings`)
 
 export const finishGame = (code: string) =>
   api(`/api/rooms/${code}/status`, { method: 'PATCH', body: { status: 'finished' } })

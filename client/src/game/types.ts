@@ -105,6 +105,8 @@ export interface TowerTypeInfo {
 export interface PadState {
   index: number
   tower: TowerTypeId | null
+  /** จำนวนป้อมที่ซ้อนอยู่จุดเดียวกัน (เกมออนไลน์) */
+  count?: number
 }
 
 export interface PlacementState {

@@ -39,6 +39,9 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 const GAME_MINUTES = [3, 5, 7, 10]
+/** Tower Defense ต้องตอบ 30 ข้อถึงจะครบ 10 ระลอก จึงไม่มี 3 นาที */
+const TD_MINUTES = [5, 7, 10]
+const defaultMinutes = (mode: GameMode) => (mode === 'tower-defense' ? 10 : 7)
 
 /** ชื่อโหมดฝั่งหน้าเว็บ -> ฝั่ง server */
 const LIVE_MODES = {
@@ -46,6 +49,7 @@ const LIVE_MODES = {
   racing: 'racing',
   goldquest: 'gold_quest',
   'coop-boss-battle': 'coop_boss',
+  'tower-defense': 'tower_defense',
 } as const
 
 export default function Host() {
@@ -89,18 +93,18 @@ export default function Host() {
 
   const selectMode = (nextMode: GameMode) => {
     setMode(nextMode)
+    setGameMinutes(defaultMinutes(nextMode))
     if (nextMode === 'coop-boss-battle') {
       setSettings((current) => ({ ...current, matchType: 'teams' }))
     }
   }
 
-  // Tower Defense ยังเป็นตัวจำลองในเครื่อง โหมดอื่นเล่นหลายเครื่องผ่าน server
-  const liveMode = mode === 'tower-defense' ? null : LIVE_MODES[mode]
-  const isTimed = liveMode === 'gold_quest' || liveMode === 'coop_boss'
-  const isLive = liveMode !== null && usesServerBanks()
+  const liveMode = LIVE_MODES[mode]
+  const isTimed = liveMode === 'gold_quest' || liveMode === 'coop_boss' || liveMode === 'tower_defense'
+  const isLive = usesServerBanks()
 
   const createLiveRoom = async () => {
-    if (!bank || !liveMode) return
+    if (!bank) return
     setCreating(true)
     try {
       const room = await createServerRoom({
@@ -148,7 +152,7 @@ export default function Host() {
 
   const resetSettings = () => {
     setSettings(defaultSettings(bank?.questions.length ?? 1, mode, defaultChosenBlook))
-    setGameMinutes(7)
+    setGameMinutes(defaultMinutes(mode))
   }
 
   return (
@@ -268,10 +272,10 @@ export default function Host() {
                 <div className="host-setting-line">
                   <div>
                     <strong>เวลาเกม</strong>
-                    <small>{liveMode === 'coop_boss' ? 'ต้องปราบบอสให้ทันเวลา' : 'หมดเวลาแล้วเกมจบเอง'}</small>
+                    <small>{liveMode === 'coop_boss' ? 'ต้องปราบบอสให้ทันเวลา' : liveMode === 'tower_defense' ? 'คะแนน = ดาเมจของป้อม จบเกมบวกเลือดฐาน × 5' : 'หมดเวลาแล้วเกมจบเอง'}</small>
                   </div>
                   <div className="host-segmented">
-                    {GAME_MINUTES.map((minutes) => (
+                    {(liveMode === 'tower_defense' ? TD_MINUTES : GAME_MINUTES).map((minutes) => (
                       <button
                         key={minutes}
                         type="button"
