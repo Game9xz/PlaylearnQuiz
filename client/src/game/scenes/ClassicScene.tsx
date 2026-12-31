@@ -5,7 +5,7 @@ import { blookSprite } from '../avatars'
 const CLASSIC_GROUND_Y = -3.05
 
 /** โหมด Classic — Magic Girl + สัตว์เลี้ยง บนพื้นถนน (React + CSS) */
-export default function ClassicScene({ state }: { state: EngineState }) {
+export default function ClassicScene({ state }: { state: Pick<EngineState, 'classicMood' | 'players' | 'currentPlayerId'> }) {
   const mood = state.classicMood
   const girlSprite = mood === 'happy'
     ? '/game-art/magicgirl-happy.png'

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
+import { errorMessage } from '../api/http'
 import type { Role } from '../types'
 
 type BirthDateParts = { day: string; month: string; year: string }
@@ -16,7 +17,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Signup() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { signup } = useAuth()
+  const { signup, registerTeacher } = useAuth()
   const { toast } = useToast()
 
   const role = ((location.state as { role?: Role } | null)?.role ?? 'teacher') as Role
@@ -29,6 +30,8 @@ export default function Signup() {
   const [school, setSchool] = useState('')
   const [studentId, setStudentId] = useState('')
   const [pin, setPin] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const accent = isTeacher
     ? { bg: 'linear-gradient(135deg,#b294ff 0%,#8e63ff 100%)', btn: 'var(--teacher)', soft: '#efe9ff' }
@@ -78,7 +81,40 @@ export default function Signup() {
     setStep(3)
   }
 
+  const birthDateValue = () =>
+    `${birthDate.year}-${birthDate.month.padStart(2, '0')}-${birthDate.day.padStart(2, '0')}`
+
+  const submitTeacher = async () => {
+    if (name.trim().length < 3 || name.trim().length > 50) {
+      toast('ชื่อผู้ใช้ต้องมี 3–50 ตัวอักษร')
+      return
+    }
+    if (password.length < 8) {
+      toast('รหัสผ่านต้องมีอย่างน้อย 8 ตัว')
+      return
+    }
+    setBusy(true)
+    try {
+      await registerTeacher({
+        username: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        dateOfBirth: birthDateValue(),
+        school: school.trim() || undefined,
+      })
+      toast('สมัครสำเร็จ! ได้รับ 50 🪙')
+      navigate('/dashboard', { replace: true })
+    } catch (error) {
+      toast(errorMessage(error))
+      setBusy(false)
+    }
+  }
+
   const submit = () => {
+    if (isTeacher) {
+      void submitTeacher()
+      return
+    }
     if (!name.trim()) {
       toast('กรุณากรอกชื่อ')
       return
@@ -90,10 +126,9 @@ export default function Signup() {
     signup({
       name: name.trim(),
       email: email.trim().toLowerCase(),
-      dateOfBirth: `${birthDate.year}-${birthDate.month.padStart(2, '0')}-${birthDate.day.padStart(2, '0')}`,
+      dateOfBirth: birthDateValue(),
       role,
-      school: isTeacher ? school.trim() || undefined : undefined,
-      studentId: !isTeacher ? studentId.trim() || undefined : undefined,
+      studentId: studentId.trim() || undefined,
       pin,
     })
     toast('สมัครสำเร็จ! ได้รับ 50 🪙')
@@ -226,6 +261,19 @@ export default function Signup() {
                   </div>
                 )}
 
+                {isTeacher ? (
+                <div>
+                  <label className="h3" htmlFor="signup-password">รหัสผ่าน (อย่างน้อย 8 ตัว)</label>
+                  <input
+                    id="signup-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                  />
+                </div>
+                ) : (
                 <div>
                   <label className="h3">สร้าง PIN 4 หลัก</label>
                   <input
@@ -242,6 +290,7 @@ export default function Signup() {
                     ใช้ PIN นี้ในการเข้าสู่ระบบครั้งหน้า
                   </p>
                 </div>
+                )}
               </>
             )}
           </div>
@@ -253,6 +302,7 @@ export default function Signup() {
               size="lg"
               block
               onClick={step < 3 ? continueToNextStep : submit}
+              disabled={busy}
               style={{ background: accent.btn }}
             >
               {step < 3 ? 'ต่อไป →' : '✅ ยืนยันสมัคร'}

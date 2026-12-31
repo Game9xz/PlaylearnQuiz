@@ -2,8 +2,19 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
+import ImportDialog from '../library/ImportDialog'
 import { useAuth } from '../context/AuthContext'
-import { deleteQuestionBank, getQuestionBanks, saveQuestionBank } from '../utils/questionBanks'
+import {
+  deleteQuestionBank,
+  deleteServerBank,
+  refreshServerBanks,
+  saveQuestionBank,
+  saveServerBank,
+  useQuestionBanks,
+  usesServerBanks,
+} from '../utils/questionBanks'
+import { validateBank } from '../api/questionSets'
+import { errorMessage } from '../api/http'
 import { getSelectedBlookId } from '../utils/blooks'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
@@ -42,15 +53,37 @@ export default function Banks() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [banks, setBanks] = useState<QuestionBank[]>(getQuestionBanks)
+  const banks = useQuestionBanks()
+  // โหมดเก็บในเครื่องไม่มี event แจ้ง ต้องสั่ง render เองหลังแก้
+  const [, setVersion] = useState(0)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [mergeTargetId, setMergeTargetId] = useState('')
+  const [importing, setImporting] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<string[]>(getFavoriteBankIds)
   const menuRef = useRef<HTMLDivElement>(null)
   useEffect(() => addFavoriteChangeListener(() => setFavoriteIds(getFavoriteBankIds())), [])
 
-  const refreshBanks = () => setBanks(getQuestionBanks())
+  const refreshBanks = () => setVersion((version) => version + 1)
+
+  const persistBank = async (bank: QuestionBank, message: string) => {
+    try {
+      if (usesServerBanks()) {
+        const problem = validateBank(bank)
+        if (problem) {
+          toast(problem)
+          return
+        }
+        await saveServerBank(bank)
+      } else {
+        saveQuestionBank(bank)
+        refreshBanks()
+      }
+      toast(message)
+    } catch (error) {
+      toast(errorMessage(error))
+    }
+  }
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -108,9 +141,7 @@ export default function Banks() {
       editedAt: Date.now(),
       verified: false,
     }
-    saveQuestionBank(copy)
-    refreshBanks()
-    toast(`คัดลอก "${bank.title}" แล้ว`)
+    void persistBank(copy, `คัดลอก "${bank.title}" แล้ว`)
   }
 
   const mergeBanks = () => {
@@ -130,9 +161,7 @@ export default function Banks() {
       editedAt: Date.now(),
       verified: false,
     }
-    saveQuestionBank(merged)
-    refreshBanks()
-    toast('รวมชุดคำถามแล้ว')
+    void persistBank(merged, 'รวมชุดคำถามแล้ว')
     setDialog(null)
   }
 
@@ -148,12 +177,21 @@ export default function Banks() {
     }
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (dialog?.type !== 'delete') return
-    deleteQuestionBank(dialog.bank.id)
-    refreshBanks()
-    toast(`ลบ "${dialog.bank.title}" แล้ว`)
+    const { bank } = dialog
     setDialog(null)
+    try {
+      if (usesServerBanks()) {
+        await deleteServerBank(bank.id)
+      } else {
+        deleteQuestionBank(bank.id)
+        refreshBanks()
+      }
+      toast(`ลบ "${bank.title}" แล้ว`)
+    } catch (error) {
+      toast(errorMessage(error))
+    }
   }
 
   const handleMenuAction = (key: MenuKey, bank: QuestionBank) => {
@@ -170,9 +208,12 @@ export default function Banks() {
     <Shell title="ชุดคำถามของฉัน">
       <div className="row-between" style={{ marginBottom: 20 }}>
         <h2 className="h2" style={{ margin: 0 }}>📚 My Sets</h2>
-        <Button variant="cyan" onClick={() => navigate('/banks/new')}>
-          + สร้างชุดคำถาม
-        </Button>
+        <div className="row" style={{ gap: 8 }}>
+          {usesServerBanks() && <Button variant="light" onClick={() => setImporting(true)}>📥 นำเข้า Excel</Button>}
+          <Button variant="cyan" onClick={() => navigate('/banks/new')}>
+            + สร้างชุดคำถาม
+          </Button>
+        </div>
       </div>
 
       {myBanks.length === 0 ? (
@@ -257,6 +298,10 @@ export default function Banks() {
             </div>
           ))}
         </div>
+      )}
+
+      {importing && (
+        <ImportDialog sets={myBanks} onClose={() => setImporting(false)} onImported={() => refreshServerBanks(user!.name)} />
       )}
 
       {dialog && (

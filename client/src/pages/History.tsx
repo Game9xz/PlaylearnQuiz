@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
+import { confirmDanger } from '../components/Toast'
 import Button from '../components/Button'
 import {
   clearGameHistory,
@@ -9,6 +10,8 @@ import {
   getGameHistory,
   type GameHistoryEntry,
 } from '../utils/history'
+import OnlineHistory from '../live/OnlineHistory'
+import { usesServerBanks } from '../utils/questionBanks'
 
 function formatDuration(seconds = 0): string {
   const minutes = Math.floor(seconds / 60)
@@ -25,10 +28,13 @@ export default function History() {
     setEntries(getGameHistory())
   }, [])
 
+  // ครูที่ login กับ server เห็นเกมออนไลน์ ส่วนรายการในเครื่องคือเกมจำลอง
+  const online = usesServerBanks()
+
   const selected = entries.find((entry) => entry.id === selectedId) ?? null
 
-  const handleClear = () => {
-    if (!window.confirm('ล้างประวัติการเล่นทั้งหมด?')) return
+  const handleClear = async () => {
+    if (!(await confirmDanger('ล้างประวัติการเล่นทั้งหมด?', 'ล้างประวัติ'))) return
     clearGameHistory()
     setEntries([])
     setSelectedId(null)
@@ -38,8 +44,9 @@ export default function History() {
     <Shell title="History">
       <div className="assignment-page history-page">
         <h1 className="h1 assignment-title">History <span aria-hidden="true">ⓘ</span></h1>
+        {online && <OnlineHistory />}
         {entries.length === 0 ? (
-          <div className="assignment-empty history-empty">
+          !online && <div className="assignment-empty history-empty">
             <div className="history-empty-art" aria-hidden="true"><span>📊</span><span>🦒</span></div>
             <p>ยังไม่มีประวัติการเล่น</p>
             <Button variant="cyan" onClick={() => navigate('/banks')}>◉ Discover Sets</Button>
@@ -48,7 +55,7 @@ export default function History() {
         ) : (
           <div className="panel assignment-table-wrap history-table-wrap">
             <div className="assignment-toolbar">
-              <span>เกมทั้งหมด {entries.length}</span>
+              <span>{online ? 'เกมจำลองในเครื่องนี้' : 'เกมทั้งหมด'} {entries.length}</span>
               <Button size="sm" variant="danger" onClick={handleClear}>ล้างประวัติ</Button>
             </div>
             <table className="assignment-table history-table">

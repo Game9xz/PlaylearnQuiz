@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { useToast } from '../components/Toast'
+import { confirmDanger, useToast } from '../components/Toast'
 import { deleteHomework, getHomeworks } from '../utils/homework'
 import type { Homework } from '../types'
 
@@ -47,17 +47,17 @@ export default function Assignments() {
     return filter === 'expired' ? expired : !expired
   }), [filter, homeworks])
 
-  const deleteSelected = () => {
+  const deleteSelected = async () => {
     if (selected.length === 0) return
-    if (!window.confirm(`ลบการบ้านที่เลือก ${selected.length} รายการ?`)) return
+    if (!(await confirmDanger(`ลบการบ้านที่เลือก ${selected.length} รายการ?`))) return
     selected.forEach(deleteHomework)
     setSelected([])
     refresh()
     toast('ลบการบ้านแล้ว')
   }
 
-  const deleteOne = (id: string) => {
-    if (!window.confirm('ลบการบ้านนี้?')) return
+  const deleteOne = async (id: string) => {
+    if (!(await confirmDanger('ลบการบ้านนี้?'))) return
     deleteHomework(id)
     setOpenMenuId(null)
     setSelected((current) => current.filter((item) => item !== id))

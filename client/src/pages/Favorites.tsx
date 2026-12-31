@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { getQuestionBanks } from '../utils/questionBanks'
+import { useQuestionBanks } from '../utils/questionBanks'
 import { addFavoriteChangeListener, getFavoriteBankIds, removeFavoriteBank } from '../utils/favorites'
 import type { QuestionBank } from '../types'
 
@@ -33,10 +33,11 @@ export default function Favorites() {
   const refresh = useCallback(() => setFavoriteIds(getFavoriteBankIds()), [])
   useEffect(() => addFavoriteChangeListener(refresh), [refresh])
 
+  const banks = useQuestionBanks()
   const favorites = useMemo(() => {
     const ids = new Set(favoriteIds)
     const normalizedQuery = query.trim().toLocaleLowerCase()
-    return getQuestionBanks()
+    return banks
       .filter((bank) => ids.has(bank.id))
       .filter((bank) => `${bank.title} ${bank.author}`.toLocaleLowerCase().includes(normalizedQuery))
       .sort((a, b) => {
@@ -44,7 +45,7 @@ export default function Favorites() {
         if (sort === 'recent') return (b.editedAt ?? 0) - (a.editedAt ?? 0)
         return b.plays - a.plays
       })
-  }, [favoriteIds, query, sort])
+  }, [banks, favoriteIds, query, sort])
 
   const remove = (id: string) => {
     setFavoriteIds(removeFavoriteBank(id))

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { useToast } from '../components/Toast'
+import { confirmDanger, useToast } from '../components/Toast'
 import { getHomeworkById, deleteHomework } from '../utils/homework'
 import { getQuestionBanks } from '../utils/questionBanks'
 import type { Homework } from '../types'
@@ -63,9 +63,9 @@ export default function HomeworkResults() {
     if (h) setHw(h)
   }
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!id) return
-    if (window.confirm('ลบการบ้านนี้?')) {
+    if (await confirmDanger('ลบการบ้านนี้?')) {
       deleteHomework(id)
       toast('ลบการบ้านแล้ว')
       navigate('/banks')

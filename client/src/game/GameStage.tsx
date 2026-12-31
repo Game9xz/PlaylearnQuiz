@@ -11,7 +11,7 @@ import TowerDefenseScene from './scenes/TowerDefenseScene'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
-function useStageScale(fill: boolean) {
+export function useStageScale(fill: boolean) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
