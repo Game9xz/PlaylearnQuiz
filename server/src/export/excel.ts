@@ -16,7 +16,7 @@ const MODES: Record<string, { name: string; score: string }> = {
   racing: { name: "Racing", score: "เมตร" },
   gold_quest: { name: "Gold Quest", score: "ทอง" },
   coop_boss: { name: "Coop Boss", score: "ดาเมจ" },
-  tower_defense: { name: "Tower Defense", score: "เลือดฐาน" },
+  tower_defense: { name: "Tower Defense", score: "ดาเมจ + เลือดฐาน x5" },
 };
 
 const EMPTY = "—";
@@ -408,6 +408,13 @@ export function buildWorkbook(report: GameReport) {
       { header: "Average Answering Time", width: 20, format: DURATION },
       { header: "Total Answering Time", width: 20, format: DURATION },
     ];
+    const isTower = report.game_mode === "tower_defense";
+    if (isTower) {
+      columns.push(
+        { header: "เลือดฐาน", width: 13, format: "#,##0" },
+        { header: "ดาเมจ", width: 13, format: "#,##0" },
+      );
+    }
     const HEADER = 4;
     const sheet = addSheet(workbook, "Participant Summary", columns);
     const scores = report.players.map((p) => p.total_score);
@@ -457,6 +464,7 @@ export function buildWorkbook(report: GameReport) {
         report.questions.length - answered.size,
         duration(answers, "average"),
         duration(answers, "total"),
+        ...(isTower ? [player.base_hp, player.damage_dealt] : []),
       ]);
 
       paint(row.getCell(4), accuracyTone(accuracy));

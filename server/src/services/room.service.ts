@@ -3,7 +3,10 @@ import { pool } from "../config/database";
 import { BASE_POINTS } from "../games/mode-classic";
 import { saveRacingRanks } from "../games/mode-racing";
 import { getBoss } from "../games/mode-coop-boss";
-import { saveTowerRanks } from "../games/mode-tower-defense";
+import {
+  saveTowerRanks,
+  getTowerStandings,
+} from "../games/mode-tower-defense";
 
 export type GameMode =
   | "classic"
@@ -336,13 +339,13 @@ export async function updateRoomStatus(
     // บันทึกอันดับสุดท้าย (คะแนนเท่ากันได้อันดับเดียวกัน)
     const sessionId = activeSessionResult.rows[0].session_id;
 
-    // tower_defense: จำนวนระลอกที่รอดของแต่ละคน ส่งไปกับ leaderboard
-    let wavesSurvived: Map<string, number> | undefined;
+    // tower_defense: ระลอกที่รอด เลือดฐาน และดาเมจของแต่ละคน ส่งไปกับ leaderboard
+    let towerDetails: Awaited<ReturnType<typeof saveTowerRanks>> | undefined;
 
     if (roomResult.rows[0].game_mode === "racing") {
       await saveRacingRanks(client, sessionId);
     } else if (roomResult.rows[0].game_mode === "tower_defense") {
-      wavesSurvived = await saveTowerRanks(client, sessionId);
+      towerDetails = await saveTowerRanks(client, sessionId);
     } else {
       await client.query(
         `UPDATE session_players sp
@@ -399,10 +402,10 @@ export async function updateRoomStatus(
     return {
       status: "SUCCESS",
       room: result.rows[0],
-      leaderboard: wavesSurvived
+      leaderboard: towerDetails
         ? leaderboardResult.rows.map((row) => ({
             ...row,
-            waves_survived: wavesSurvived.get(String(row.session_player_id)),
+            ...towerDetails.get(String(row.session_player_id)),
           }))
         : leaderboardResult.rows,
       boss,
@@ -887,6 +890,7 @@ export async function getLiveStandings(roomCode: string, hostId: string) {
   const sessionResult = await pool.query(
     `SELECT
        gs.session_id,
+       r.game_mode,
        CEIL(EXTRACT(EPOCH FROM (
          gs.started_at + (r.game_minutes * INTERVAL '1 minute') - clock_timestamp()
        )) * 1000)::int AS game_remaining_ms
@@ -909,20 +913,25 @@ export async function getLiveStandings(roomCode: string, hostId: string) {
     return { status: "NO_ACTIVE_SESSION" as const };
   }
 
-  const players = await pool.query(
-    `SELECT rp.room_player_id, rp.player_name, sp.total_score
-     FROM session_players sp
-     JOIN room_players rp ON rp.room_player_id = sp.room_player_id
-     WHERE sp.session_id = $1
-     ORDER BY sp.total_score DESC, rp.room_player_id`,
-    [session.session_id],
-  );
+  const players =
+    session.game_mode === "tower_defense"
+      ? await getTowerStandings(session.session_id)
+      : (
+          await pool.query(
+            `SELECT rp.room_player_id, rp.player_name, sp.total_score
+             FROM session_players sp
+             JOIN room_players rp ON rp.room_player_id = sp.room_player_id
+             WHERE sp.session_id = $1
+             ORDER BY sp.total_score DESC, rp.room_player_id`,
+            [session.session_id],
+          )
+        ).rows;
 
   return {
     status: "SUCCESS" as const,
     // ใช้กับโหมดที่จับเวลาเกม (gold_quest, coop_boss, tower_defense)
     game_remaining_ms: Math.max(0, session.game_remaining_ms),
-    players: players.rows,
+    players,
   };
 }
 
