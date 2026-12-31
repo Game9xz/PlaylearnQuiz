@@ -7,8 +7,10 @@ import { pool } from "../config/database";
 // ระลอกที่ n มีพลัง 12 x n  เลือดที่เสีย = พลังศัตรู - พลังป้อมรวม
 // จบเกมเมื่อทุกคนเล่นครบหรือฐานพัง หมดเวลา หรือครูกดจบ
 // คนที่ยังไม่ครบ ระลอกที่เหลือบุกใส่ป้อมที่มีอยู่ทันที (ไม่ให้คนตอบช้าได้เปรียบ)
-// อันดับ: ฐานที่ยังอยู่เรียงตามเลือด, เลือดเท่ากันคนเล่นครบก่อนชนะ, ฐานพังเรียงตามระลอกที่รอด
-// session_players.total_score = เลือดฐาน
+// ดาเมจ = พลังป้อมรวมของทุกระลอกที่เจอ (นับส่วนที่เกินแรงศัตรูด้วย) ฐานพังแล้วหยุดสะสม
+// คะแนน = ดาเมจ  เล่นจบแล้ว (ครบ 10 ระลอก) จึงบวกโบนัสเลือดฐานที่เหลือ x 5
+// อันดับ: เรียงตามคะแนน แล้วระลอกที่รอด แล้วคนเล่นครบก่อนชนะ
+// session_players.total_score = คะแนน
 //
 // Socket Event
 //   client -> "td-next"          ขอสถานะปัจจุบัน (เริ่มเกม หลังตอบ หลังระลอก หมดเวลาข้อ หรือต่อกลับ)
@@ -21,7 +23,7 @@ import { pool } from "../config/database";
 //   server -> "td-bought"        สถานะหลังซื้อ
 //   client -> "td-wave"          ปล่อยระลอกถัดไป
 //   server -> "td-wave-result"   { wave_number, enemy_power, damage, ... }
-//   server -> "score-updated"    เฉพาะครู (totalScore = เลือดฐาน)
+//   server -> "score-updated"    เฉพาะครู (totalScore = คะแนน มี hp ด้วย)
 //   server -> "game-finished"    leaderboard มี waves_survived
 
 export const TOTAL_WAVES = 10;
@@ -29,6 +31,7 @@ const QUESTIONS_PER_WAVE = 3;
 const COINS_PER_CORRECT = 10;
 const BASE_HP = 100;
 const WAVE_POWER = 12;
+const POINTS_PER_HP = 5;
 
 export const TOWERS = {
   small: { cost: 10, power: 5 },
@@ -45,6 +48,7 @@ interface State {
   hp: number;
   coins: number;
   power: number;
+  dealt: number; // ดาเมจสะสม
   towers: Record<TowerType, number>;
   wave: number; // ระลอกที่ผ่านไปแล้ว
   in_set: number; // ข้อที่ตอบแล้วในชุดนี้
@@ -59,6 +63,7 @@ const newState = (): State => ({
   hp: BASE_HP,
   coins: 0,
   power: 0,
+  dealt: 0,
   towers: { small: 0, medium: 0, large: 0 },
   wave: 0,
   in_set: 0,
@@ -71,12 +76,18 @@ const newState = (): State => ({
 
 const isDone = (state: State) => state.hp <= 0 || state.wave >= TOTAL_WAVES;
 
+// โบนัสเลือดฐานได้ตอนเล่นจบ (ฐานพังเลือดเป็น 0 จึงไม่ได้)
+const scoreOf = (state: State) =>
+  state.dealt + (isDone(state) ? state.hp * POINTS_PER_HP : 0);
+
 function hitByWave(state: State) {
   const number = state.wave + 1;
   const enemyPower = WAVE_POWER * number;
   const damage = Math.min(Math.max(enemyPower - state.power, 0), state.hp);
 
   state.wave = number;
+  // ป้อมยิงก่อนฐานพัง ระลอกสุดท้ายจึงยังนับ
+  state.dealt += state.power;
   state.hp -= damage;
   if (state.hp > 0) state.waves_survived = number;
   state.in_set = 0;
@@ -90,6 +101,8 @@ const view = (state: State, gameRemainingMs: number) => ({
   hp: state.hp,
   coins: state.coins,
   power: state.power,
+  dealt: state.dealt,
+  score: scoreOf(state),
   towers: state.towers,
   wave: state.wave,
   total_waves: TOTAL_WAVES,
@@ -399,7 +412,7 @@ export function startWave(roomId: string, roomPlayerId: string) {
 
     await client.query(
       `UPDATE session_players SET total_score = $1 WHERE session_player_id = $2`,
-      [state.hp, game.sessionPlayerId],
+      [scoreOf(state), game.sessionPlayerId],
     );
 
     return {
@@ -409,6 +422,33 @@ export function startWave(roomId: string, roomPlayerId: string) {
       data: { ...wave, ...view(state, game.gameRemainingMs) },
     };
   });
+}
+
+// ---------- อันดับสดสำหรับครู ----------
+// total_score ใน session_players ยังเป็น 0 จนกว่าจะโดนระลอกแรก จึงคิดคะแนนจากสถานะ
+export async function getTowerStandings(sessionId: string) {
+  const result = await pool.query(
+    `SELECT
+       rp.room_player_id,
+       rp.player_name,
+       COALESCE((ge.event_data->>'dealt')::int, 0)
+         + CASE WHEN COALESCE((ge.event_data->>'wave')::int, 0) >= ${TOTAL_WAVES}
+             THEN (ge.event_data->>'hp')::int * ${POINTS_PER_HP}
+             ELSE 0
+           END AS total_score,
+       COALESCE((ge.event_data->>'hp')::int, ${BASE_HP}) AS hp,
+       COALESCE((ge.event_data->>'wave')::int, 0) AS wave
+     FROM session_players sp
+     JOIN room_players rp ON rp.room_player_id = sp.room_player_id
+     LEFT JOIN game_events ge
+       ON ge.session_player_id = sp.session_player_id
+      AND ge.event_type = '${STATE}'
+     WHERE sp.session_id = $1
+     ORDER BY total_score DESC, rp.room_player_id`,
+    [sessionId],
+  );
+
+  return result.rows;
 }
 
 // ---------- จัดอันดับตอนจบเกม ----------
@@ -430,7 +470,9 @@ export async function saveTowerRanks(client: PoolClient, sessionId: number) {
 
     return {
       id: row.session_player_id as string,
+      score: scoreOf(state),
       hp: state.hp,
+      dealt: state.dealt,
       // คนที่ฐานยังอยู่รอดครบ 10 ระลอกทุกคน ค่านี้จึงแยกเฉพาะคนที่ฐานพัง
       survived: state.waves_survived,
       finishedAt: state.finished_at,
@@ -439,26 +481,32 @@ export async function saveTowerRanks(client: PoolClient, sessionId: number) {
 
   await client.query(
     `UPDATE session_players sp
-     SET total_score = ranked.hp,
+     SET total_score = ranked.score,
          final_rank = ranked.rank
      FROM (
        SELECT
          id,
-         hp,
+         score,
          RANK() OVER (
            ORDER BY
-             hp DESC,
+             score DESC,
              survived DESC,
              CASE WHEN hp > 0 THEN "finishedAt" END ASC NULLS LAST
          ) AS rank
        FROM jsonb_to_recordset($1::jsonb)
-         AS p(id bigint, hp int, survived int, "finishedAt" timestamptz)
+         AS p(id bigint, score int, hp int, survived int, "finishedAt" timestamptz)
      ) ranked
      WHERE sp.session_player_id = ranked.id`,
     [JSON.stringify(players)],
   );
 
-  return new Map(players.map((p) => [String(p.id), p.survived]));
+  // ข้อมูลเสริมที่ส่งไปกับ leaderboard
+  return new Map(
+    players.map((p) => [
+      String(p.id),
+      { waves_survived: p.survived, base_hp: p.hp, damage_dealt: p.dealt },
+    ]),
+  );
 }
 
 // ทุกคนใน Session เล่นครบหรือฐานพังแล้ว ($1 = session_id)
@@ -593,7 +641,8 @@ export function registerTowerDefenseHandlers(
       sessionPlayerId: result.sessionPlayerId,
       room_player_id: roomPlayerId,
       playerName,
-      totalScore: result.data.hp,
+      totalScore: result.data.score,
+      hp: result.data.hp,
       wave: result.data.wave,
     });
 
