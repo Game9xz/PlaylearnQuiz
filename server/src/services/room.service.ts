@@ -882,6 +882,50 @@ export async function getSessionQuestions(roomCode: string, hostId: string) {
   };
 }
 
+// ครูดูอันดับกลางเกมและเวลาเกมที่เหลือ ใช้ตอน refresh หน้าจอ หลังจากนั้นอัปเดตด้วย score-updated
+export async function getLiveStandings(roomCode: string, hostId: string) {
+  const sessionResult = await pool.query(
+    `SELECT
+       gs.session_id,
+       CEIL(EXTRACT(EPOCH FROM (
+         gs.started_at + (r.game_minutes * INTERVAL '1 minute') - clock_timestamp()
+       )) * 1000)::int AS game_remaining_ms
+     FROM rooms r
+     LEFT JOIN game_sessions gs
+       ON gs.room_id = r.room_id
+      AND gs.status = 'in_progress'
+     WHERE r.room_code = $1
+       AND r.host_id = $2`,
+    [roomCode, hostId],
+  );
+
+  const session = sessionResult.rows[0];
+
+  if (!session) {
+    return { status: "ROOM_NOT_FOUND" as const };
+  }
+
+  if (session.session_id === null) {
+    return { status: "NO_ACTIVE_SESSION" as const };
+  }
+
+  const players = await pool.query(
+    `SELECT rp.room_player_id, rp.player_name, sp.total_score
+     FROM session_players sp
+     JOIN room_players rp ON rp.room_player_id = sp.room_player_id
+     WHERE sp.session_id = $1
+     ORDER BY sp.total_score DESC, rp.room_player_id`,
+    [session.session_id],
+  );
+
+  return {
+    status: "SUCCESS" as const,
+    // ใช้กับโหมดที่จับเวลาเกม (gold_quest, coop_boss, tower_defense)
+    game_remaining_ms: Math.max(0, session.game_remaining_ms),
+    players: players.rows,
+  };
+}
+
 export async function getPlayerGameSession(
   roomCode: string,
   roomPlayerId: string,

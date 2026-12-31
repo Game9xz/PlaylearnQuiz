@@ -15,6 +15,7 @@ import {
   getPlayerGameSessionController,
   getSessionQuestionsController,
   kickPlayerController,
+  getLiveStandingsController,
 } from "../controllers/room.controller";
 
 const router = Router();
@@ -41,6 +42,13 @@ router.get(
   "/:roomCode/session/questions",
   authenticateToken,
   getSessionQuestionsController,
+);
+
+// Live Standings (Host)
+router.get(
+  "/:roomCode/session/standings",
+  authenticateToken,
+  getLiveStandingsController,
 );
 
 router.patch(
