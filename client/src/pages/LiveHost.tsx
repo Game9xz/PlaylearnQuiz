@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Socket } from 'socket.io-client'
-import Shell from '../components/Shell'
-import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { AUTH_EXPIRED_EVENT, errorMessage, getToken } from '../api/http'
 import { createSocket } from '../api/socket'
@@ -11,11 +9,12 @@ import {
   type LiveQuestion, type RoomInfo, type RoomPlayer, type Standing,
 } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
-import Leaderboard from '../live/Leaderboard'
+import HostScreen, { HostBoard, LobbyPlayers } from '../live/HostScreen'
 import RaceTrack from '../live/RaceTrack'
 import { toRacer } from '../live/race'
 import { downloadGameExcel } from '../api/history'
 import { scoreUnit, towerNote } from '../live/units'
+import FinalBoard from '../live/FinalBoard'
 import { formatClock } from '../live/clock'
 import CoopBossScene from '../game/scenes/CoopBossScene'
 import { useStageScale } from '../game/useStageScale'
@@ -225,53 +224,45 @@ export default function LiveHost() {
   const connected = players.filter((p) => p.connection_status === 'connected')
 
   if (status === 'loading') {
-    return <Shell title="ห้องเกม"><div className="panel">กำลังเชื่อมต่อ...</div></Shell>
+    return <HostScreen mode={mode}><p className="hs-empty">กำลังเชื่อมต่อ...</p></HostScreen>
   }
 
   if (status === 'finished') {
     return (
-      <Shell title="ผลเกม">
-        <div className="panel mode-results game-result">
-          <h1 className="h1">จบเกมแล้ว!</h1>
-          {boss && <BossOutcome boss={boss} />}
-          <Leaderboard rows={board.map(towerNote)} unit={scoreUnit(mode)} />
-          <Button variant="secondary" disabled={busy} onClick={() => run(() => downloadGameExcel(code))}>⬇ ดาวน์โหลดผล Excel</Button>
-          <Button variant="cyan" onClick={() => navigate('/host')}>เปิดห้องใหม่</Button>
-        </div>
-      </Shell>
+      <HostScreen
+        mode={mode}
+        actions={(
+          <>
+            <button type="button" className="hs-btn" disabled={busy} onClick={() => { void run(() => downloadGameExcel(code)) }}>⬇ Excel</button>
+            <button type="button" className="hs-btn is-green" onClick={() => navigate('/host')}>เปิดห้องใหม่</button>
+          </>
+        )}
+      >
+        {boss && <BossOutcome boss={boss} />}
+        <FinalBoard rows={board.map(towerNote)} unit={scoreUnit(mode)} />
+      </HostScreen>
     )
   }
 
   if (status === 'waiting') {
     return (
-      <Shell title="Game Lobby">
-        <div className="host-lobby">
-          <div className="banner">
-            <div className="banner-code">{code}</div>
+      <HostScreen
+        mode={mode}
+        center={(
+          <div className="hs-card">
+            <small>รหัสห้อง</small>
+            <div className="hs-code">{code}</div>
           </div>
-          <div className="panel" style={{ marginTop: 20 }}>
-            <h2 className="h2">👥 ผู้เล่น ({connected.length})</h2>
-            <div className="players">
-              {connected.map((player) => (
-                <div key={player.room_player_id} className="player">
-                  <div className="face">🙂</div>
-                  <div><div className="pname">{player.player_name}</div></div>
-                  <button
-                    type="button"
-                    aria-label={`นำ ${player.player_name} ออกจากห้อง`}
-                    onClick={() => { void run(() => kickPlayer(code, player.room_player_id)) }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-            <Button variant="green" size="lg" block disabled={busy || connected.length === 0} onClick={() => { void start() }}>
-              ▶️ เริ่มเกม
-            </Button>
-          </div>
-        </div>
-      </Shell>
+        )}
+        actions={(
+          <button type="button" className="hs-btn is-green is-start" disabled={busy || connected.length === 0} onClick={() => { void start() }}>
+            ▶ เริ่มเกม
+          </button>
+        )}
+      >
+        <div><span className="hs-pill">👥 ผู้เล่น {connected.length} คน</span></div>
+        <LobbyPlayers players={connected} onKick={(player) => { void run(() => kickPlayer(code, player.room_player_id)) }} />
+      </HostScreen>
     )
   }
 
@@ -286,118 +277,93 @@ export default function LiveHost() {
     rank: sorted.findIndex((other) => other.total_score === player.total_score) + 1,
   }))
 
-  if (mode === 'coop_boss') {
-    return (
-      <Shell title={`ห้อง ${code}`}>
-        <BossStage
-          allies={connected.map((p) => toAlly(p.room_player_id, p.player_name))}
-          hit={hit}
-          boss={boss}
-          clock={clock ? formatClock(gameLeft) : '--:--'}
-        />
-        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
-          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-            🏁 จบเกม
-          </Button>
-        </div>
-        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="ดาเมจ" /></div>
-      </Shell>
-    )
-  }
+  const finishButton = (
+    <button type="button" className="hs-btn is-green" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+      🏁 จบเกม
+    </button>
+  )
+  const total = questions.length
+  const center = (
+    <div className="hs-card">
+      <small>ห้อง {code} · ผู้เล่น {connected.length} คน</small>
+      <div className="hs-big">
+        {mode === 'classic' ? `ข้อ ${current?.question.question_order ?? 0}/${total}`
+          : mode === 'racing' ? `🏁 ${total} เมตร`
+            : `⌛ ${clock ? formatClock(gameLeft) : '--:--'}`}
+      </div>
+    </div>
+  )
 
-  if (mode === 'gold_quest') {
+  if (mode !== 'classic') {
+    const liveRows = mode === 'tower_defense'
+      ? rows.map((row) => ({
+          ...row,
+          note: `🏰 ${hps[String(row.room_player_id)] ?? 100} · ระลอก ${waves[String(row.room_player_id)] ?? 0}/10`,
+        }))
+      : rows
     return (
-      <Shell title={`ห้อง ${code}`}>
-        <div className="banner" style={{ textAlign: 'center' }}>
-          <h3>💰 Gold Quest · ผู้เล่น {connected.length} คน</h3>
-          <span className="banner-code">⌛ {clock ? formatClock(gameLeft) : '--:--'}</span>
-        </div>
-        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
-          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-            🏁 จบเกม
-          </Button>
-        </div>
-        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="ทอง" /></div>
-      </Shell>
-    )
-  }
-
-  if (mode === 'tower_defense') {
-    return (
-      <Shell title={`ห้อง ${code}`}>
-        <div className="banner" style={{ textAlign: 'center' }}>
-          <h3>🏰 Tower Defense · ผู้เล่น {connected.length} คน</h3>
-          <span className="banner-code">⌛ {clock ? formatClock(gameLeft) : '--:--'}</span>
-        </div>
-        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
-          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-            🏁 จบเกม
-          </Button>
-        </div>
-        <div className="panel" style={{ marginTop: 16 }}>
-          <Leaderboard
-            rows={rows.map((row) => ({
-              ...row,
-              note: `🏰 ${hps[String(row.room_player_id)] ?? 100} · ระลอก ${waves[String(row.room_player_id)] ?? 0}/10`,
-            }))}
-          />
-        </div>
-      </Shell>
-    )
-  }
-
-  if (mode === 'racing') {
-    const total = questions.length
-
-    return (
-      <Shell title={`ห้อง ${code}`}>
-        <RaceTrack
-          racers={rows.map((row) => toRacer(row.room_player_id, row.player_name, row.total_score, total))}
-          chips={[`ผู้แข่ง ${connected.length} คน`, `เส้นชัย ${total} เมตร`]}
-        />
-        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
-          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-            🏁 จบเกม
-          </Button>
-        </div>
-        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="เมตร" /></div>
-      </Shell>
+      <HostScreen mode={mode} center={center} actions={finishButton}>
+        {mode === 'coop_boss' && (
+          <div className="hs-scene">
+            <BossStage
+              allies={connected.map((p) => toAlly(p.room_player_id, p.player_name))}
+              hit={hit}
+              boss={boss}
+              clock={clock ? formatClock(gameLeft) : '--:--'}
+            />
+          </div>
+        )}
+        {mode === 'racing' && (
+          <div className="hs-scene">
+            <RaceTrack
+              racers={rows.map((row) => toRacer(row.room_player_id, row.player_name, row.total_score, total))}
+              chips={[`ผู้แข่ง ${connected.length} คน`, `เส้นชัย ${total} เมตร`]}
+            />
+          </div>
+        )}
+        <HostBoard rows={liveRows} unit={scoreUnit(mode)} />
+      </HostScreen>
     )
   }
 
   return (
-    <Shell title={`ห้อง ${code}`}>
+    <HostScreen
+      mode={mode}
+      center={center}
+      actions={(
+        <>
+          {autoSeconds !== null && ended && (
+            <button type="button" className="hs-btn" onClick={() => setPaused((value) => !value)}>
+              {paused ? '▶ นับต่อ' : '⏸ หยุดก่อน'}
+            </button>
+          )}
+          {next && (
+            <button type="button" className="hs-btn" disabled={busy || questionOpen} onClick={() => openQuestion(next)}>
+              {current ? 'ข้อถัดไป →' : 'เปิดข้อแรก'}
+            </button>
+          )}
+          {finishButton}
+        </>
+      )}
+    >
       {current && (
-        <LiveStage
-          question={current.question}
-          totalQuestions={questions.length}
-          timeLeft={ended ? 0 : timeLeft}
-          correct={correct}
-          chips={answered === null ? [] : [`ตอบแล้ว ${answered}/${connected.length}`]}
-        />
+        <div className="hs-scene">
+          <LiveStage
+            question={current.question}
+            totalQuestions={total}
+            timeLeft={ended ? 0 : timeLeft}
+            correct={correct}
+            chips={answered === null ? [] : [`ตอบแล้ว ${answered}/${connected.length}`]}
+          />
+        </div>
       )}
       {autoSeconds !== null && ended && (
-        <p className="h3" style={{ textAlign: 'center', marginTop: 12 }}>
+        <p className="hs-note">
           {paused ? '⏸ หยุดอยู่' : nextIn !== null && `${next ? 'ข้อถัดไป' : 'จบเกม'}ใน ${Math.max(0, nextIn)} วินาที`}
         </p>
       )}
-      <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
-        {autoSeconds !== null && ended && (
-          <Button variant="light" size="lg" onClick={() => setPaused((value) => !value)}>
-            {paused ? '▶ นับต่อ' : '⏸ หยุดก่อน'}
-          </Button>
-        )}
-        {next && (
-          <Button variant="cyan" size="lg" disabled={busy || questionOpen} onClick={() => openQuestion(next)}>
-            {current ? 'ข้อถัดไป →' : 'เปิดข้อแรก'}
-          </Button>
-        )}
-        <Button variant={next ? 'light' : 'green'} size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-          🏁 จบเกม
-        </Button>
-      </div>
-      {board.length > 0 && <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={board} /></div>}
-    </Shell>
+      {board.length > 0 && <HostBoard rows={board} />}
+    </HostScreen>
   )
 }
 

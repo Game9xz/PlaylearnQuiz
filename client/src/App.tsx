@@ -24,6 +24,7 @@ import LegalPage from './pages/LegalPage'
 import StudentHome from './pages/StudentHome'
 import Shell from './components/Shell'
 import LiveHost from './pages/LiveHost'
+import HistoryDetail from './pages/HistoryDetail'
 import LivePlay from './pages/LivePlay'
 import Admin from './pages/Admin'
 
@@ -102,6 +103,7 @@ export default function App() {
               element={<HomeworkPlay />}
             />
             <Route path="/history" element={<Protected><History /></Protected>} />
+            <Route path="/history/:code" element={<Protected><HistoryDetail /></Protected>} />
             <Route path="/settings" element={<Protected><Settings /></Protected>} />
             <Route path="/settings/edit-info/:action" element={<Protected><EditInfoAction /></Protected>} />
             <Route path="/legal/:documentId" element={<Protected><LegalPage /></Protected>} />
