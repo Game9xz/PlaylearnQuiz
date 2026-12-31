@@ -70,7 +70,7 @@ export default function BankEditor() {
       description: '',
       author: user?.name ?? 'ฉัน',
       questions: [],
-      isPublic: true,
+      isPublic: false,
       plays: 0,
       cover: DEFAULT_COVER,
     },
@@ -228,7 +228,8 @@ export default function BankEditor() {
       toast('เพิ่มคำถามอย่างน้อย 1 ข้อ')
       return
     }
-    const next = { ...bank, title: bank.title.trim(), editedAt: Date.now() }
+    // ชุดที่ถูกถอดต้องบันทึกเป็นส่วนตัว ไม่งั้น server ปฏิเสธ
+    const next = { ...bank, title: bank.title.trim(), isPublic: bank.isPublic && !bank.blocked, editedAt: Date.now() }
     if (online) {
       const problem = validateBank(next)
       if (problem) {
@@ -319,10 +320,19 @@ export default function BankEditor() {
           <div className="row-between">
             <span className="h3" style={{ margin: 0 }}>สาธารณะ (Public)</span>
             <button
-              className={`switch ${bank.isPublic ? 'on' : ''}`}
+              type="button"
+              aria-label="สาธารณะ"
+              aria-pressed={bank.isPublic && !bank.blocked}
+              className={`switch ${bank.isPublic && !bank.blocked ? 'on' : ''}`}
+              disabled={bank.blocked}
               onClick={() => updateBank({ isPublic: !bank.isPublic })}
             />
           </div>
+          <small className="muted">
+            {bank.blocked
+              ? 'ชุดนี้ถูกแอดมินถอด แก้ไขได้ แต่เปิดสาธารณะหรือนำไปเล่นไม่ได้จนกว่าจะปลดล็อก'
+              : 'เมื่อเปิดสาธารณะ ครูคนอื่นจะเห็นคำถามพร้อมเฉลย และคัดลอกไปใช้ได้'}
+          </small>
         </div>
       </div>
 

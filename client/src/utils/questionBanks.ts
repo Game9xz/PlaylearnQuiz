@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { fetchBanks, pushBank, removeBank } from '../api/questionSets'
-import { getToken } from '../api/http'
+import { getToken, isStudentToken } from '../api/http'
 import { MOCK_BANKS } from '../data/mockData'
 import type { Answer, Question, QuestionBank } from '../types'
 
@@ -66,7 +66,7 @@ const SERVER_KEY = 'playlearn_server_banks'
 const listeners = new Set<() => void>()
 let serverBanks: QuestionBank[] | null = null
 
-export const usesServerBanks = () => Boolean(getToken())
+export const usesServerBanks = () => Boolean(getToken()) && !isStudentToken()
 
 function readServerCache(): QuestionBank[] {
   if (serverBanks) return serverBanks
@@ -96,7 +96,7 @@ export function clearServerBanks(): void {
 
 export async function refreshServerBanks(author: string): Promise<void> {
   const token = getToken()
-  if (!token) return
+  if (!token || !usesServerBanks()) return
   const banks = await fetchBanks(author)
   // ออกจากระบบหรือเปลี่ยนบัญชีระหว่างโหลด ให้ทิ้งผลลัพธ์
   if (getToken() === token) writeServerCache(banks)

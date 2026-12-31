@@ -6035,3 +6035,6 @@ a {
 }
 .placement-back { background: #e6ebf5; }
 .game-result { margin-top: 32px; }
+
+.set-card-blocked { margin-top: 4px; color: #c62828; font-size: 12px; font-weight: 800; }
+.set-footer-btn:disabled, .switch:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -65,7 +65,7 @@ export default function Overview() {
       {data && (
         <>
           <div className="admin-tiles">
-            <Tile label="ครู" value={data.teachers.total} note={`ใหม่ใน 7 วัน ${data.teachers.new_last_7_days} · ถูกระงับ ${data.teachers.suspended}`} />
+            <Tile label="User" value={data.teachers.total} note={`ใหม่ใน 7 วัน ${data.teachers.new_last_7_days} · ถูกระงับ ${data.teachers.suspended}`} />
             <Tile label="ชุดคำถาม" value={data.question_sets.total} note={`สาธารณะ ${data.question_sets.public} · ถูกถอด ${data.question_sets.blocked}`} />
             <Tile label="ห้องเกม" value={data.rooms.total} note={`รอผู้เล่น ${data.rooms.waiting} · กำลังเล่น ${data.rooms.in_progress} · จบแล้ว ${data.rooms.finished}`} />
           </div>

@@ -42,7 +42,8 @@ export default function Host() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { toast } = useToast()
-  const banks = useQuestionBanks()
+  // ชุดที่ admin ถอดเอามาเปิดห้องไม่ได้ ไม่ต้องให้เลือก
+  const banks = useQuestionBanks().filter((item) => !item.blocked)
   const [creating, setCreating] = useState(false)
   const [bankId, setBankId] = useState(banks[0]?.id ?? '')
   const [mode, setMode] = useState<GameMode>('classic')

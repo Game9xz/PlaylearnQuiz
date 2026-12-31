@@ -29,12 +29,12 @@ export default function AssignHomework() {
   const [allowStudentAccounts, setAllowStudentAccounts] = useState(true)
   const [allowAllGameModes, setAllowAllGameModes] = useState(true)
 
-  if (!bank) {
+  if (!bank || bank.blocked) {
     return (
       <Shell title="Assign Homework">
         <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
           <div style={{ fontSize: 48, marginBottom: 12 }}>❓</div>
-          <p className="muted">ไม่พบชุดคำถาม</p>
+          <p className="muted">{bank ? 'ชุดคำถามนี้ถูกแอดมินถอด ใช้สั่งการบ้านไม่ได้' : 'ไม่พบชุดคำถาม'}</p>
           <Button variant="primary" onClick={() => navigate('/banks')}>กลับไป My Sets</Button>
         </div>
       </Shell>

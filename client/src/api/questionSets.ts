@@ -11,6 +11,7 @@ interface ServerSet {
   title: string
   description: string | null
   is_public: boolean
+  is_blocked?: boolean
   updated_at: string
 }
 
@@ -51,6 +52,7 @@ export async function fetchBanks(author: string): Promise<QuestionBank[]> {
         description: set.description ?? '',
         author,
         isPublic: set.is_public,
+        blocked: set.is_blocked,
         plays: 0,
         cover: covers[String(set.set_id)] ?? DEFAULT_COVER,
         editedAt: Date.parse(set.updated_at),

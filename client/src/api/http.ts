@@ -2,13 +2,18 @@
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:5000'
 
 const TOKEN_KEY = 'playlearn_token'
+const STUDENT_KEY = 'playlearn_token_student'
 export const AUTH_EXPIRED_EVENT = 'playlearn-auth-expired'
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
-export function setToken(token: string | null) {
+/** student = บัญชีนักเรียน ใช้ API ของครูไม่ได้ (ชุดคำถามของนักเรียนยังเก็บในเครื่อง) */
+export function setToken(token: string | null, student = false) {
   if (token) localStorage.setItem(TOKEN_KEY, token)
   else localStorage.removeItem(TOKEN_KEY)
+  if (token && student) localStorage.setItem(STUDENT_KEY, '1')
+  else localStorage.removeItem(STUDENT_KEY)
 }
+export const isStudentToken = () => localStorage.getItem(STUDENT_KEY) === '1'
 
 export class ApiError extends Error {
   /** errors = รายการแถวที่ผิดตอนนำเข้าไฟล์ */
@@ -45,9 +50,18 @@ async function request(path: string, options: { method?: string; body?: unknown 
     // token หมดอายุ (server ตั้งไว้ 1 วัน) หรือบัญชีถูกระงับ ให้ออกจากระบบ
     const suspended = response.status === 403 && data.message === 'Account is suspended'
     if (token && (response.status === 401 || suspended)) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
-    throw new ApiError(response.status, suspended ? 'บัญชีนี้ถูกระงับ' : data.message ?? `คำขอล้มเหลว (${response.status})`, data.errors)
+    throw new ApiError(response.status, THAI_MESSAGES[data.message] ?? data.message ?? `คำขอล้มเหลว (${response.status})`, data.errors)
   }
   return response
+}
+
+/** ข้อความจาก server ที่ครูมีโอกาสเจอ แสดงเป็นภาษาไทย */
+const THAI_MESSAGES: Record<string, string> = {
+  'Account is suspended': 'บัญชีนี้ถูกระงับ',
+  'User has a game in progress': 'ผู้ใช้กำลังมีเกมที่เล่นอยู่ ให้ปิดห้องก่อนแล้วค่อยลบ',
+  "User's question sets are used by other teachers' rooms": 'ครูคนอื่นเคยเปิดห้องด้วยชุดคำถามของผู้ใช้นี้ จึงลบไม่ได้ ใช้การระงับแทน',
+  'This question set was blocked by an admin': 'ชุดคำถามนี้ถูกแอดมินถอด ใช้เล่นไม่ได้',
+  'This question set was removed from public by an admin': 'ชุดคำถามนี้ถูกแอดมินถอด เปิดเป็นสาธารณะไม่ได้',
 }
 
 export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
