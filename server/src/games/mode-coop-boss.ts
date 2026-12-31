@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { revealAnswer } from "./reveal";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
 
@@ -354,6 +355,7 @@ export function submitCoopAnswer(data: {
       combo,
       totalScore: game.damage + damage,
       waitMs,
+      correctKey: question.correct_option_key as string,
     };
   });
 }
@@ -421,6 +423,7 @@ export async function handleCoopAnswer(
     combo: result.combo,
     totalScore: result.totalScore,
     wait_ms: result.waitMs,
+    ...(await revealAnswer(roomId, result.isCorrect, result.correctKey)),
   });
 
   if (result.damage === 0) return;

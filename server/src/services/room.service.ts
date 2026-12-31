@@ -21,6 +21,8 @@ export interface CreateRoomInput {
   gameMode: GameMode;
   shuffleQuestions: boolean;
   gameMinutes: number;
+  showAnswer: boolean;
+  autoNextSeconds: number | null;
 }
 
 type StartGameSessionResult =
@@ -75,9 +77,11 @@ export async function createRoom(data: CreateRoomInput) {
           game_mode,
           shuffle_questions,
           game_minutes,
+          show_answer,
+          auto_next_seconds,
           status
         )
-        VALUES ($1, $2, $3, $4, $5, $6, 'waiting')
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'waiting')
         RETURNING
           room_id,
           host_id,
@@ -86,6 +90,8 @@ export async function createRoom(data: CreateRoomInput) {
           game_mode,
           shuffle_questions,
           game_minutes,
+          show_answer,
+          auto_next_seconds,
           status,
           created_at`,
         [
@@ -95,6 +101,8 @@ export async function createRoom(data: CreateRoomInput) {
           data.gameMode,
           data.shuffleQuestions,
           data.gameMinutes,
+          data.showAnswer,
+          data.autoNextSeconds,
         ],
       );
 
@@ -125,6 +133,8 @@ export async function getRoomDetails(roomCode: string, hostId: string) {
         game_mode,
         shuffle_questions,
         game_minutes,
+        show_answer,
+        auto_next_seconds,
         status,
         created_at
      FROM rooms
@@ -871,7 +881,8 @@ export async function getSessionQuestions(roomCode: string, hostId: string) {
        options_snapshot AS options,
        points,
        time_limit,
-       started_at
+       started_at,
+       closed_at
      FROM session_questions
      WHERE session_id = $1
      ORDER BY question_order ASC`,

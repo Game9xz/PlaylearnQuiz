@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { revealAnswer } from "./reveal";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
 
@@ -383,7 +384,8 @@ export function submitTowerAnswer(data: {
     closeQuestion(state);
     await save(client, game.eventId, state);
 
-    return { isCorrect, coinsEarned, coins: state.coins };
+    const correctKey = question.correct_option_key as string;
+    return { isCorrect, coinsEarned, coins: state.coins, correctKey };
   });
 }
 
@@ -610,7 +612,11 @@ export async function handleTowerAnswer(
     return;
   }
 
-  socket.emit("answer-result", result);
+  const { correctKey, ...visible } = result;
+  socket.emit("answer-result", {
+    ...visible,
+    ...(await revealAnswer(roomId, visible.isCorrect, correctKey)),
+  });
 }
 
 export function registerTowerDefenseHandlers(

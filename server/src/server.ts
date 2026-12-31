@@ -10,6 +10,7 @@ import {
   startSessionQuestion,
   submitAnswer,
   getQuestionResult,
+  closeQuestion,
 } from "./games/mode-classic";
 import { resumePlayerInGame } from "./services/session-question.service";
 import { updateRoomStatus } from "./services/room.service";
@@ -144,7 +145,7 @@ async function finishGame(roomId: string, roomCode: string) {
   });
 }
 
-// จบข้อ (classic): ครูได้อันดับทุกคน นักเรียนได้แค่เฉลยกับคะแนนและอันดับของตัวเอง
+// จบข้อ (classic): ครูได้อันดับทุกคน นักเรียนได้คะแนนและอันดับของตัวเอง กับเฉลยถ้าครูเปิดไว้
 async function announceQuestionEnded(
   io: Server,
   roomCode: string,
@@ -152,7 +153,8 @@ async function announceQuestionEnded(
 ) {
   io.to(`host:${roomCode}`).emit("question-ended", summary);
 
-  const { leaderboard, ...result } = summary;
+  const { leaderboard, show_answer, correct_option_key, ...shared } = summary;
+  const result = show_answer ? { ...shared, correct_option_key } : shared;
   const rows = new Map(
     leaderboard.map((row) => [String(row.room_player_id), row]),
   );
@@ -160,6 +162,22 @@ async function announceQuestionEnded(
   for (const player of await io.in(`room:${roomCode}`).fetchSockets()) {
     const id = player.data.roomPlayerId;
     if (id) player.emit("question-ended", { ...result, me: rows.get(String(id)) });
+  }
+}
+
+// ปิดข้อแล้วแจ้งผล ถ้ามีคนปิดไปก่อนแล้วไม่ทำอะไร
+async function endQuestion(
+  roomCode: string,
+  sessionQuestionId: number,
+  onlyIfAllAnswered: boolean,
+) {
+  try {
+    if (!(await closeQuestion(sessionQuestionId, onlyIfAllAnswered))) return;
+
+    const summary = await getQuestionResult(sessionQuestionId);
+    if (summary) await announceQuestionEnded(io, roomCode, summary);
+  } catch (error) {
+    console.error("End question error:", error);
   }
 }
 
@@ -543,17 +561,7 @@ io.on("connection", (socket) => {
 
       // ปิดคำถามเมื่อหมดเวลา (เผื่อ 500ms ให้คำตอบที่ส่งทันเวลาบันทึกเสร็จ)
       setTimeout(
-        async () => {
-          try {
-            const summary = await getQuestionResult(sessionQuestionId);
-
-            if (summary) {
-              await announceQuestionEnded(io, roomCode, summary);
-            }
-          } catch (error) {
-            console.error("End question error:", error);
-          }
-        },
+        () => endQuestion(roomCode, sessionQuestionId, false),
         result.question!.time_limit * 1000 + 500,
       );
 
@@ -702,6 +710,9 @@ io.on("connection", (socket) => {
         playerName: player.player_name,
         totalScore,
       });
+
+      // ตอบครบทุกคนแล้ว ไม่ต้องรอหมดเวลา
+      await endQuestion(socket.data.roomCode, sessionQuestionId, true);
 
       console.log(
         `${player.player_name} submitted an answer: ${selectedOptionKey}`,
