@@ -4,6 +4,7 @@ import { pool } from "../config/database";
 
 // โหมด tower_defense: ฐานใครฐานมัน ผู้เล่นเดินเกมตามจังหวะของตัวเอง
 // ตอบชุดละ 3 ข้อ (ถูกข้อละ 10 เหรียญ) -> สร้างป้อม -> ปล่อยระลอกศัตรู  ครบ 10 ระลอกจบ
+// ป้อม 1 ช่อง 1 อัน อัปเกรดได้ถึงเลเวล 3 จ่ายขั้นละเท่าราคาซื้อ ตำแหน่งไม่มีผลกับ HP และคะแนน
 // ระลอกที่ n มีพลัง 12 x n  เลือดที่เสีย = พลังศัตรู - พลังป้อมรวม
 // จบเกมเมื่อทุกคนเล่นครบหรือฐานพัง หมดเวลา หรือครูกดจบ
 // คนที่ยังไม่ครบ ระลอกที่เหลือบุกใส่ป้อมที่มีอยู่ทันที (ไม่ให้คนตอบช้าได้เปรียบ)
@@ -19,8 +20,9 @@ import { pool } from "../config/database";
 //   server -> "td-done"          ครบ 10 ระลอกหรือฐานพังแล้ว
 //   client -> "submit-answer"    { sessionQuestionId, selectedOptionKey }
 //   server -> "answer-result"    { isCorrect, coinsEarned, coins }
-//   client -> "td-buy"           { tower: "small" | "medium" | "large" }
-//   server -> "td-bought"        สถานะหลังซื้อ
+//   client -> "td-buy"           { tower: "small" | "medium" | "large", tile: 0-143 }
+//   client -> "td-upgrade"       { tile }
+//   server -> "td-bought"        สถานะหลังซื้อหรืออัปเกรด
 //   client -> "td-wave"          ปล่อยระลอกถัดไป
 //   server -> "td-wave-result"   { wave_number, enemy_power, damage, ... }
 //   server -> "score-updated"    เฉพาะครู (totalScore = คะแนน มี hp ด้วย)
@@ -33,13 +35,24 @@ const BASE_HP = 100;
 const WAVE_POWER = 12;
 const POINTS_PER_HP = 5;
 
+// power = พลังของป้อมที่เลเวล 1, 2, 3
 export const TOWERS = {
-  small: { cost: 10, power: 5 },
-  medium: { cost: 30, power: 18 },
-  large: { cost: 60, power: 40 },
+  small: { cost: 10, power: [5, 11, 17] },
+  medium: { cost: 30, power: [18, 38, 58] },
+  large: { cost: 60, power: [40, 84, 128] },
 } as const;
 
 type TowerType = keyof typeof TOWERS;
+
+const MAX_LEVEL = 3;
+// ช่องบนแมพ 16 x 9 (ช่องไหนเป็นถนนหรือน้ำ หน้าเว็บเป็นคนกัน)
+const MAP_TILES = 16 * 9;
+
+interface Tower {
+  tile: number;
+  type: TowerType;
+  level: number;
+}
 
 // ผู้เล่นหนึ่งคน = หนึ่งแถวใน game_events เก็บสถานะทั้งหมด
 const STATE = "td_state";
@@ -49,7 +62,7 @@ interface State {
   coins: number;
   power: number;
   dealt: number; // ดาเมจสะสม
-  towers: Record<TowerType, number>;
+  towers: Tower[];
   wave: number; // ระลอกที่ผ่านไปแล้ว
   in_set: number; // ข้อที่ตอบแล้วในชุดนี้
   answered: number; // ข้อที่ผ่านไปทั้งหมด ใช้เลือกข้อถัดไป
@@ -64,7 +77,7 @@ const newState = (): State => ({
   coins: 0,
   power: 0,
   dealt: 0,
-  towers: { small: 0, medium: 0, large: 0 },
+  towers: [],
   wave: 0,
   in_set: 0,
   answered: 0,
@@ -383,16 +396,46 @@ export function buyTower(
   roomId: string,
   roomPlayerId: string,
   type: TowerType,
+  tile: number,
 ) {
   return withPlayer(roomId, roomPlayerId, async (client, game) => {
     const { state } = game;
 
     if (!canBuild(state)) return fail("NOT_BUILDING");
+    if (state.towers.some((t) => t.tile === tile)) return fail("TILE_OCCUPIED");
     if (state.coins < TOWERS[type].cost) return fail("NOT_ENOUGH_COINS");
 
     state.coins -= TOWERS[type].cost;
-    state.power += TOWERS[type].power;
-    state.towers[type] += 1;
+    state.power += TOWERS[type].power[0];
+    state.towers.push({ tile, type, level: 1 });
+    await save(client, game.eventId, state);
+
+    return view(state, game.gameRemainingMs);
+  });
+}
+
+// ---------- อัปเกรดป้อม ----------
+export function upgradeTower(
+  roomId: string,
+  roomPlayerId: string,
+  tile: number,
+) {
+  return withPlayer(roomId, roomPlayerId, async (client, game) => {
+    const { state } = game;
+
+    if (!canBuild(state)) return fail("NOT_BUILDING");
+
+    const tower = state.towers.find((t) => t.tile === tile);
+
+    if (!tower) return fail("NO_TOWER");
+    if (tower.level >= MAX_LEVEL) return fail("MAX_LEVEL");
+
+    const { cost, power } = TOWERS[tower.type];
+    if (state.coins < cost) return fail("NOT_ENOUGH_COINS");
+
+    state.coins -= cost;
+    state.power += power[tower.level] - power[tower.level - 1];
+    tower.level += 1;
     await save(client, game.eventId, state);
 
     return view(state, game.gameRemainingMs);
@@ -552,6 +595,9 @@ async function isEveryoneDone(sessionId: string) {
 }
 
 // ---------- Socket ----------
+const isTile = (tile: unknown): tile is number =>
+  Number.isInteger(tile) && (tile as number) >= 0 && (tile as number) < MAP_TILES;
+
 export async function handleTowerAnswer(
   socket: Socket,
   answer: { sessionQuestionId: number; selectedOptionKey: string },
@@ -615,8 +661,34 @@ export function registerTowerDefenseHandlers(
       return;
     }
 
+    const tile = data?.tile;
+
+    if (!isTile(tile)) {
+      socket.emit("answer-error", { message: "INVALID_TILE" });
+      return;
+    }
+
     const { roomId, roomPlayerId } = socket.data;
-    const result = await buyTower(roomId, roomPlayerId, tower as TowerType);
+    const result = await buyTower(roomId, roomPlayerId, tower as TowerType, tile);
+
+    if ("error" in result) {
+      socket.emit("answer-error", { message: result.error });
+      return;
+    }
+
+    socket.emit("td-bought", result);
+  });
+
+  on("td-upgrade", async (data) => {
+    const tile = data?.tile;
+
+    if (!isTile(tile)) {
+      socket.emit("answer-error", { message: "INVALID_TILE" });
+      return;
+    }
+
+    const { roomId, roomPlayerId } = socket.data;
+    const result = await upgradeTower(roomId, roomPlayerId, tile);
 
     if ("error" in result) {
       socket.emit("answer-error", { message: result.error });
