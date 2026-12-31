@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import type { Socket } from 'socket.io-client'
 import Button from '../components/Button'
 import { createSocket } from '../api/socket'
-import type { LiveQuestion, PlayerSession, Standing } from '../api/rooms'
+import type { LiveQuestion, PlayerSession, RoomPlayer, Standing } from '../api/rooms'
+import HostScreen, { LobbyPlayers } from '../live/HostScreen'
 import LiveStage, { useCountdown } from '../live/LiveStage'
 import QuestionPage from '../live/QuestionPage'
 import { REVEAL_MS } from '../live/reveal'
-import Leaderboard from '../live/Leaderboard'
+import FinalBoard from '../live/FinalBoard'
 import RacePlay from '../live/RacePlay'
 import GoldPlay from '../live/GoldPlay'
 import CoopPlay from '../live/CoopPlay'
@@ -39,6 +40,7 @@ export default function LivePlay() {
   const socketRef = useRef<Socket | null>(null)
   const [joinCount, setJoinCount] = useState(0)
   const [mode, setMode] = useState('')
+  const [players, setPlayers] = useState<RoomPlayer[]>([])
   const [started, setStarted] = useState(false)
   const [current, setCurrent] = useState<Current | null>(null)
   const [selected, setSelected] = useState<string>()
@@ -84,11 +86,13 @@ export default function LivePlay() {
     socket.on('disconnect', (reason) => {
       if (reason !== 'io client disconnect') setError('การเชื่อมต่อหลุด กำลังต่อใหม่...')
     })
-    socket.on('room-joined', ({ player }: { player: { game_mode: string; status: string } }) => {
+    socket.on('room-joined', ({ player, players: list }: { player: { game_mode: string; status: string }; players: RoomPlayer[] }) => {
       setMode(player.game_mode)
+      setPlayers(list)
       if (player.status === 'in_progress') setStarted(true)
       setJoinCount((count) => count + 1)
     })
+    socket.on('player-list-updated', ({ players: list }) => setPlayers(list))
     socket.on('game-started', () => setStarted(true))
     socket.on('join-room-error', ({ message }) => leave(message))
     socket.on('kicked', () => leave('คุณถูกนำออกจากห้อง'))
@@ -151,6 +155,44 @@ export default function LivePlay() {
 
   const canAnswer = !selected && !alreadyAnswered && !ended && timeLeft > 0
 
+  if (board && !animating) {
+    return (
+      <HostScreen
+        student
+        mode={mode}
+        actions={<button type="button" className="hs-btn is-green" onClick={() => navigate('/join')}>เล่นอีกครั้ง</button>}
+      >
+        {boss && <BossOutcome boss={boss} />}
+        <FinalBoard rows={board.map(towerNote)} unit={scoreUnit(mode)} meId={session.roomPlayerId} />
+      </HostScreen>
+    )
+  }
+
+  // ห้องรอ: หน้าตาเดียวกับจอครู จนกว่าครูจะเริ่มเกม
+  if (joinCount > 0 && !started && !current && !board) {
+    const connected = players.filter((p) => p.connection_status === 'connected')
+    return (
+      <HostScreen
+        student
+        mode={mode}
+        center={<div className="hs-wait">⏳ รอครูเริ่มเกม</div>}
+        actions={<span className="hs-room">ห้อง {session.code}</span>}
+      >
+        {error ? (
+          <div className="panel" style={{ textAlign: 'center' }}>
+            <p>{error}</p>
+            <Button variant="light" onClick={() => navigate('/join')}>กลับหน้าเข้าห้อง</Button>
+          </div>
+        ) : (
+          <>
+            <div><span className="hs-pill">👥 ผู้เล่น {connected.length} คน</span></div>
+            <LobbyPlayers players={connected} meId={session.roomPlayerId} />
+          </>
+        )}
+      </HostScreen>
+    )
+  }
+
   return (
     <main className="live-play" style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
       <div className="row-between" style={{ marginBottom: 12 }}>
@@ -158,15 +200,7 @@ export default function LivePlay() {
         {me && <span className="pill">อันดับ {me.rank} · {me.total_score} คะแนน</span>}
       </div>
 
-      {board && !animating ? (
-        <div className="panel mode-results game-result">
-          <h1 className="h1">จบเกมแล้ว!</h1>
-          {boss && <BossOutcome boss={boss} />}
-          <Leaderboard rows={board.map(towerNote)} currentId={session.roomPlayerId} unit={scoreUnit(mode)} />
-          <Button variant="cyan" onClick={() => navigate('/join')}>เข้าห้องอื่น</Button>
-        </div>
-      ) : (
-        <>
+      <>
           {error && (
             <div className="panel" style={{ textAlign: 'center', marginBottom: 12 }}>
               <p>{error}</p>
@@ -217,8 +251,7 @@ export default function LivePlay() {
               </div>
             )
           )}
-        </>
-      )}
+      </>
     </main>
   )
 }
