@@ -6,6 +6,7 @@ import LiveStage, { useCountdown } from './LiveStage'
 import BossBar from './BossBar'
 import { bossSceneState, toAlly, type Boss } from './boss'
 import { formatClock } from './clock'
+import { REVEAL_MS } from './reveal'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
@@ -44,6 +45,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
   const [combo, setCombo] = useState(0)
   const [clock, setClock] = useState<{ ms: number } | null>(null)
   const [selected, setSelected] = useState<string>()
+  const [correct, setCorrect] = useState<string>()
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
   const [hit, setHit] = useState<{ shot: number; damage: number } | null>(null)
   const shot = useRef(0)
@@ -57,9 +59,9 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
   }, [socket])
 
   useEffect(() => {
-    const later = (ms: number) => {
+    const later = (ms: number, step: () => void = requestNext) => {
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(requestNext, ms)
+      timer.current = window.setTimeout(step, ms)
     }
     /** ค่าที่ติดมากับทุกสถานะจาก server */
     const sync = (state: CoopState) => {
@@ -69,6 +71,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
       setCombo(state.combo)
       setClock({ ms: state.game_remaining_ms })
       setSelected(undefined)
+      setCorrect(undefined)
       setFeedback(null)
       setHit(null)
     }
@@ -82,7 +85,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
       setView({ name: 'wait', durationMs: state.wait_ms })
       later(state.wait_ms + MARGIN_MS)
     }
-    const onResult = (result: { isCorrect: boolean; damage: number; combo: number; totalScore: number; wait_ms: number }) => {
+    const onResult = (result: { isCorrect: boolean; damage: number; combo: number; totalScore: number; wait_ms: number; correct_option_key?: string }) => {
       setDamage(result.totalScore)
       setCombo(result.combo)
       if (result.isCorrect) {
@@ -93,8 +96,21 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
         later(FEEDBACK_MS)
       } else {
         setFeedback({ correct: false, text: 'ยังไม่ถูก' })
-        setView({ name: 'wait', durationMs: result.wait_ms })
-        later(result.wait_ms + MARGIN_MS)
+        const wait = (ms: number) => {
+          setCorrect(undefined)
+          setFeedback(null)
+          setView({ name: 'wait', durationMs: ms })
+          later(ms + MARGIN_MS)
+        }
+        if (!result.correct_option_key) {
+          setView({ name: 'wait', durationMs: result.wait_ms })
+          later(result.wait_ms + MARGIN_MS)
+          return
+        }
+        // โชว์เฉลยบนคำถามก่อน แล้วรอส่วนที่เหลือของช่วงรอ
+        setCorrect(result.correct_option_key)
+        const rest = result.wait_ms - REVEAL_MS
+        later(REVEAL_MS, rest > 0 ? () => wait(rest) : requestNext)
       }
     }
     const onError = ({ message }: { message: string }) => {
@@ -152,6 +168,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
       timeLeft={viewLeft}
       status={status}
       selected={selected}
+      correct={correct}
       feedback={feedback}
       onAnswer={!selected && viewLeft > 0 ? answer : undefined}
     >

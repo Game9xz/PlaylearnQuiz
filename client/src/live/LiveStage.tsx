@@ -71,7 +71,7 @@ export default function LiveStage({
                   key={option.option_key}
                   type="button"
                   className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
-                  style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
+                  style={selected && !isSelected && !isCorrect ? { opacity: 0.45 } : undefined}
                   disabled={!onAnswer}
                   onClick={() => onAnswer?.(option.option_key)}
                 >

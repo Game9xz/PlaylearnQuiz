@@ -6,6 +6,7 @@ import type { TdBridge, TdSceneState } from '../game/scenes/tdPhaserScene'
 import { TD_BUILD_TILES, TD_COLS, TD_MAX_LEVEL, TD_PLACEMENT_SECONDS } from '../game/towerDefense'
 import LiveStage, { useCountdown } from './LiveStage'
 import { formatClock } from './clock'
+import { REVEAL_MS } from './reveal'
 import { LEVEL_NAMES, TD_SHOP, toSceneTower, towerType, type LiveTower, type TowerSize } from './towers'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
@@ -67,6 +68,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
   const [state, setState] = useState<TowerState>()
   const [clock, setClock] = useState<{ ms: number } | null>(null)
   const [selected, setSelected] = useState<string>()
+  const [correct, setCorrect] = useState<string>()
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
   /** ป้อมที่เลือกแล้ว รอแตะช่องวาง */
   const [pending, setPending] = useState<TowerSize | null>(null)
@@ -158,9 +160,9 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
   }, [busy, onAnimating])
 
   useEffect(() => {
-    const later = (step: () => void) => {
+    const later = (step: () => void, ms = FEEDBACK_MS) => {
       window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(step, FEEDBACK_MS)
+      timer.current = window.setTimeout(step, ms)
     }
     const apply = (next: TowerState) => {
       setState(next)
@@ -176,6 +178,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
       setPending(null)
       setPicked(null)
       setSelected(undefined)
+      setCorrect(undefined)
       setFeedback(null)
       setView(next)
     }
@@ -184,13 +187,14 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
       show({ name: 'question', question, durationMs: question.remaining_ms }, question)
     const onBuild = (build: BuildState) => show({ name: 'build', build }, build)
     const onDone = (data: TowerState) => show({ name: 'done' }, data)
-    const onResult = (result: { isCorrect: boolean; coinsEarned: number; coins: number }) => {
+    const onResult = (result: { isCorrect: boolean; coinsEarned: number; coins: number; correct_option_key?: string }) => {
+      setCorrect(result.correct_option_key)
       setState((old) => old && { ...old, coins: result.coins })
       setFeedback({
         correct: result.isCorrect,
         text: result.isCorrect ? `ถูกต้อง! +${result.coinsEarned} เหรียญ` : 'ยังไม่ถูก',
       })
-      later(requestNext)
+      later(requestNext, result.correct_option_key ? REVEAL_MS : FEEDBACK_MS)
     }
     const onBought = (data: TowerState) => {
       inFlight.current = false
@@ -294,6 +298,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         `⭐ คะแนน ${state.score}`,
       ] : []}
       selected={selected}
+      correct={correct}
       feedback={feedback}
       onAnswer={!selected && timeLeft > 0 ? answer : undefined}
       framed

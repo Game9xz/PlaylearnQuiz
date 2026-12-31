@@ -42,6 +42,8 @@ export default function LivePlay() {
   const [selected, setSelected] = useState<string>()
   const [alreadyAnswered, setAlreadyAnswered] = useState(false)
   const [correct, setCorrect] = useState<string>()
+  // ข้อปัจจุบันปิดแล้ว (เฉลยอาจไม่ถูกส่งมาถ้าครูปิดไว้)
+  const [ended, setEnded] = useState(false)
   const [me, setMe] = useState<Standing>()
   const [score, setScore] = useState(0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
@@ -89,6 +91,7 @@ export default function LivePlay() {
     socket.on('question-started', (question: LiveQuestion) => {
       setSelected(undefined)
       setCorrect(undefined)
+      setEnded(false)
       setFeedback(null)
       setAlreadyAnswered(Boolean(question.already_answered))
       setCurrent({ question, durationMs: question.remaining_ms ?? question.time_limit * 1000 })
@@ -101,8 +104,9 @@ export default function LivePlay() {
       })
     })
     socket.on('answer-error', ({ message }) => setFeedback({ correct: false, text: message }))
-    socket.on('question-ended', (result: { correct_option_key: string; me?: Standing }) => {
+    socket.on('question-ended', (result: { correct_option_key?: string; me?: Standing }) => {
       setCorrect(result.correct_option_key)
+      setEnded(true)
       setMe(result.me)
       if (result.me) setScore(result.me.total_score)
     })
@@ -135,7 +139,7 @@ export default function LivePlay() {
     })
   }
 
-  const canAnswer = !selected && !alreadyAnswered && !correct && timeLeft > 0
+  const canAnswer = !selected && !alreadyAnswered && !ended && timeLeft > 0
 
   return (
     <main style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
@@ -178,15 +182,15 @@ export default function LivePlay() {
             <>
               <LiveStage
                 question={current.question}
-                timeLeft={correct ? 0 : timeLeft}
+                timeLeft={ended ? 0 : timeLeft}
                 score={score}
                 selected={selected}
                 correct={correct}
                 feedback={feedback}
                 onAnswer={canAnswer ? answer : undefined}
               />
-              {correct && <p className="muted" style={{ textAlign: 'center' }}>รอครูเปิดข้อถัดไป...</p>}
-              {!correct && alreadyAnswered && <p className="muted" style={{ textAlign: 'center' }}>ตอบข้อนี้ไปแล้ว</p>}
+              {ended && <p className="muted" style={{ textAlign: 'center' }}>รอข้อถัดไป...</p>}
+              {!ended && alreadyAnswered && <p className="muted" style={{ textAlign: 'center' }}>ตอบข้อนี้ไปแล้ว</p>}
             </>
           ) : (
             !error && (

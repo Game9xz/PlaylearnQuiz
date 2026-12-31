@@ -39,6 +39,12 @@ export default function LiveHost() {
   const [questions, setQuestions] = useState<LiveQuestion[]>([])
   const [current, setCurrent] = useState<Current | null>(null)
   const [correct, setCorrect] = useState<string>()
+  // classic: ข้อปัจจุบันปิดแล้ว
+  const [ended, setEnded] = useState(false)
+  const [autoSeconds, setAutoSeconds] = useState<number | null>(null)
+  /** นับถอยหลังไปข้อถัดไป (null = ไม่ได้นับ) */
+  const [nextIn, setNextIn] = useState<number | null>(null)
+  const [paused, setPaused] = useState(false)
   const [board, setBoard] = useState<Standing[]>([])
   // null = ไม่รู้ (refresh กลางข้อ server ไม่มี API ให้ถามย้อนหลัง)
   const [answered, setAnswered] = useState<number | null>(null)
@@ -62,7 +68,8 @@ export default function LiveHost() {
     // refresh กลางเกม: กลับไปที่ข้อล่าสุดที่เปิดแล้ว
     const last = [...list].reverse().find((q) => q.started_at)
     if (last) {
-      const remaining = Date.parse(last.started_at!) + last.time_limit * 1000 - Date.now()
+      const remaining = last.closed_at ? 0 : Date.parse(last.started_at!) + last.time_limit * 1000 - Date.now()
+      if (remaining <= 0) setEnded(true)
       setCurrent((value) => value ?? { question: last, durationMs: Math.max(0, remaining) })
     }
     return list
@@ -102,6 +109,7 @@ export default function LiveHost() {
           if (!active) return
           setMode(room.game_mode)
           setStatus(room.status)
+          setAutoSeconds(room.auto_next_seconds ?? null)
           await loadPlayers()
           if (room.status !== 'in_progress') return
           await loadQuestions()
@@ -115,6 +123,8 @@ export default function LiveHost() {
     socket.on('player-joined', () => { void loadPlayers().catch(() => {}) })
     socket.on('question-started', (question: LiveQuestion) => {
       setCorrect(undefined)
+      setEnded(false)
+      setPaused(false)
       setAnswered(0)
       setCurrent({ question, durationMs: question.time_limit * 1000 })
     })
@@ -132,6 +142,7 @@ export default function LiveHost() {
     })
     socket.on('question-ended', (summary: { correct_option_key: string; leaderboard: Standing[] }) => {
       setCorrect(summary.correct_option_key)
+      setEnded(true)
       setBoard(summary.leaderboard)
     })
     socket.on('start-question-error', ({ message }) => toast(message))
@@ -186,7 +197,31 @@ export default function LiveHost() {
   const next = current
     ? questions.find((q) => q.question_order === current.question.question_order + 1)
     : questions[0]
-  const questionOpen = Boolean(current && !correct && timeLeft > 0)
+  const questionOpen = Boolean(current && !ended && timeLeft > 0)
+
+  // โหมดอัตโนมัติ: จบข้อแล้วนับถอยหลัง ครบแล้วเปิดข้อถัดไป ข้อสุดท้ายจบเกมให้
+  const counting = status === 'in_progress' && mode === 'classic' && autoSeconds !== null && ended && !paused
+  const advance = useRef(() => {})
+  advance.current = () => {
+    if (next) openQuestion(next)
+    else void run(() => finishGame(code))
+  }
+  useEffect(() => {
+    if (!counting) return
+    let left = autoSeconds!
+    setNextIn(left)
+    const timer = window.setInterval(() => {
+      left -= 1
+      setNextIn(left)
+      if (left > 0) return
+      window.clearInterval(timer)
+      advance.current()
+    }, 1000)
+    return () => {
+      window.clearInterval(timer)
+      setNextIn(null)
+    }
+  }, [counting, autoSeconds, current?.question.session_question_id])
   const connected = players.filter((p) => p.connection_status === 'connected')
 
   if (status === 'loading') {
@@ -343,12 +378,22 @@ export default function LiveHost() {
         <LiveStage
           question={current.question}
           totalQuestions={questions.length}
-          timeLeft={correct ? 0 : timeLeft}
+          timeLeft={ended ? 0 : timeLeft}
           correct={correct}
           chips={answered === null ? [] : [`ตอบแล้ว ${answered}/${connected.length}`]}
         />
       )}
+      {autoSeconds !== null && ended && (
+        <p className="h3" style={{ textAlign: 'center', marginTop: 12 }}>
+          {paused ? '⏸ หยุดอยู่' : nextIn !== null && `${next ? 'ข้อถัดไป' : 'จบเกม'}ใน ${Math.max(0, nextIn)} วินาที`}
+        </p>
+      )}
       <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
+        {autoSeconds !== null && ended && (
+          <Button variant="light" size="lg" onClick={() => setPaused((value) => !value)}>
+            {paused ? '▶ นับต่อ' : '⏸ หยุดก่อน'}
+          </Button>
+        )}
         {next && (
           <Button variant="cyan" size="lg" disabled={busy || questionOpen} onClick={() => openQuestion(next)}>
             {current ? 'ข้อถัดไป →' : 'เปิดข้อแรก'}
