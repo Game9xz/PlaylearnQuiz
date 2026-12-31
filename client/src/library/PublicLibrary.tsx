@@ -1,42 +1,21 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Button from '../components/Button'
 import { useToast } from '../components/Toast'
-import { useAuth } from '../context/AuthContext'
-import { errorMessage } from '../api/http'
-import { copySet, previewSet, searchPublicSets, type PreviewQuestion, type PublicSet } from '../api/library'
-import { refreshServerBanks } from '../utils/questionBanks'
-import { Dialog, LoadState, Pager, useLoad, useSearchPage } from '../admin/shared'
+import { searchPublicSets } from '../api/library'
+import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
+import { LoadState, Pager, useLoad, useSearchPage } from '../admin/shared'
+import { useSetPreview } from './SetPreview'
 import '../admin/admin.css'
 
 /** ชุดคำถามสาธารณะของครูทุกคน ดูคำถามแล้วคัดลอกมาเป็นชุดส่วนตัวของตัวเอง */
 export default function PublicLibrary() {
-  const { user } = useAuth()
   const { toast } = useToast()
   const { input, setInput, search, page, setPage } = useSearchPage()
   const load = useCallback(() => searchPublicSets(search, page), [search, page])
   const { data, error } = useLoad(load)
-  const [preview, setPreview] = useState<{ set: PublicSet; questions: PreviewQuestion[] }>()
-  const [copying, setCopying] = useState(false)
-
-  const open = (set: PublicSet) => {
-    previewSet(set.set_id)
-      .then((questions) => setPreview({ set, questions }))
-      .catch((problem) => toast(errorMessage(problem), 'error'))
-  }
-
-  const copy = async (set: PublicSet) => {
-    setCopying(true)
-    try {
-      await copySet(set.set_id)
-      await refreshServerBanks(user!.name).catch(() => {})
-      toast(`คัดลอก "${set.title}" ไว้ในชุดคำถามของฉันแล้ว`, 'success')
-      setPreview(undefined)
-    } catch (problem) {
-      toast(errorMessage(problem), 'error')
-    } finally {
-      setCopying(false)
-    }
-  }
+  const { open, copy, copying, dialog } = useSetPreview()
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(getFavoriteBankIds)
+  useEffect(() => addFavoriteChangeListener(() => setFavoriteIds(getFavoriteBankIds())), [])
 
   return (
     <section style={{ marginTop: 32 }}>
@@ -55,6 +34,15 @@ export default function PublicLibrary() {
                     <td>👤 {set.is_mine ? 'ของฉัน' : set.owner_name}</td>
                     <td>{set.question_count} ข้อ</td>
                     <td className="admin-actions">
+                      <Button
+                        variant="light"
+                        size="sm"
+                        aria-label={`${favoriteIds.includes(String(set.set_id)) ? 'เอา' : 'เพิ่ม'} ${set.title} ${favoriteIds.includes(String(set.set_id)) ? 'ออกจาก' : 'ใน'}รายการโปรด`}
+                        aria-pressed={favoriteIds.includes(String(set.set_id))}
+                        onClick={() => setFavoriteIds(toggleFavoriteBank(String(set.set_id), (message) => toast(message, 'error')))}
+                      >
+                        {favoriteIds.includes(String(set.set_id)) ? '♥' : '♡'}
+                      </Button>
                       <Button variant="light" size="sm" onClick={() => open(set)}>ดูคำถาม</Button>
                       {!set.is_mine && <Button variant="cyan" size="sm" disabled={copying} onClick={() => copy(set)}>คัดลอก</Button>}
                     </td>
@@ -67,29 +55,7 @@ export default function PublicLibrary() {
         </div>
       )}
 
-      {preview && (
-        <Dialog title={preview.set.title} onClose={() => setPreview(undefined)}>
-          <ol className="admin-questions">
-            {preview.questions.map((question) => (
-              <li key={question.question_id}>
-                <strong>{question.question_text}</strong> <small className="muted">({question.time_limit} วินาที)</small>
-                <ul>
-                  {question.options.map((option) => (
-                    <li key={option.option_id} className={option.is_correct ? 'correct' : ''}>
-                      {option.option_text}{option.is_correct ? ' ✓' : ''}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-          {!preview.set.is_mine && (
-            <div className="admin-dialog-actions">
-              <Button variant="cyan" disabled={copying} onClick={() => copy(preview.set)}>คัดลอกมาเป็นของฉัน</Button>
-            </div>
-          )}
-        </Dialog>
-      )}
+      {dialog}
     </section>
   )
 }

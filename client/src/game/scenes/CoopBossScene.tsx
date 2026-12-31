@@ -10,7 +10,7 @@ const ALLY_GAP = 2.2
 const ALLY_CENTER_X = -4.5
 
 /** โหมด Co-op Boss Battle — ฮีโร่ร่วมทีมปราบมังกร (React + CSS) */
-export default function CoopBossScene({ state }: { state: EngineState }) {
+export default function CoopBossScene({ state }: { state: Pick<EngineState, 'allies' | 'feedback' | 'barrageTick' | 'currentIndex'> }) {
   // แสดงแค่ 2 ฮีโร่แรกของแต่ละทีม (EMBER / WAVE) เพื่อไม่ให้แน่นเกินไป
   const allies = (['ember', 'wave'] as const).flatMap((team) =>
     state.allies.filter((ally) => ally.team === team).slice(0, 2),

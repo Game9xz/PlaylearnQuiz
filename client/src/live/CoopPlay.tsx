@@ -1,0 +1,177 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Socket } from 'socket.io-client'
+import type { LiveQuestion, PlayerSession } from '../api/rooms'
+import CoopBossScene from '../game/scenes/CoopBossScene'
+import LiveStage, { useCountdown } from './LiveStage'
+import BossBar from './BossBar'
+import { bossSceneState, toAlly, type Boss } from './boss'
+import { formatClock } from './clock'
+
+/** เวลาโชว์ผลก่อนขอข้อถัดไป */
+const FEEDBACK_MS = 1200
+/** เผื่อให้ server นับว่าหมดเวลาหรือหมดช่วงรอแล้วจริง */
+const MARGIN_MS = 300
+
+interface CoopState {
+  combo: number
+  damage: number
+  game_remaining_ms: number
+  boss: Boss
+}
+
+interface CoopQuestion extends Omit<LiveQuestion, 'question_order' | 'started_at' | 'remaining_ms'>, CoopState {
+  remaining_ms: number
+}
+
+type View =
+  | { name: 'loading' }
+  | { name: 'question'; question: CoopQuestion; durationMs: number }
+  | { name: 'wait'; durationMs: number }
+
+interface Props {
+  socket: Socket
+  session: PlayerSession
+  started: boolean
+  /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอสถานะใหม่ */
+  joinCount: number
+}
+
+/** ผู้เล่นโหมด coop boss: ช่วยกันตีบอส ดาเมจ คอมโบ และเวลารอตัดสินที่ server */
+export default function CoopPlay({ socket, session, started, joinCount }: Props) {
+  const [view, setView] = useState<View>({ name: 'loading' })
+  const [boss, setBoss] = useState<Boss | null>(null)
+  const [damage, setDamage] = useState(0)
+  const [combo, setCombo] = useState(0)
+  const [clock, setClock] = useState<{ ms: number } | null>(null)
+  const [selected, setSelected] = useState<string>()
+  const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
+  const [hit, setHit] = useState<{ shot: number; damage: number } | null>(null)
+  const shot = useRef(0)
+  const timer = useRef<number>()
+  const gameLeft = useCountdown(clock?.ms ?? 0, clock)
+  const viewLeft = useCountdown(view.name === 'loading' ? 0 : view.durationMs, view)
+
+  // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
+  const requestNext = useCallback(() => {
+    if (socket.connected) socket.emit('coop-next')
+  }, [socket])
+
+  useEffect(() => {
+    const later = (ms: number) => {
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(requestNext, ms)
+    }
+    /** ค่าที่ติดมากับทุกสถานะจาก server */
+    const sync = (state: CoopState) => {
+      window.clearTimeout(timer.current)
+      setBoss(state.boss)
+      setDamage(state.damage)
+      setCombo(state.combo)
+      setClock({ ms: state.game_remaining_ms })
+      setSelected(undefined)
+      setFeedback(null)
+      setHit(null)
+    }
+
+    const onQuestion = (question: CoopQuestion) => {
+      sync(question)
+      setView({ name: 'question', question, durationMs: question.remaining_ms })
+    }
+    const onWait = (state: CoopState & { wait_ms: number }) => {
+      sync(state)
+      setView({ name: 'wait', durationMs: state.wait_ms })
+      later(state.wait_ms + MARGIN_MS)
+    }
+    const onResult = (result: { isCorrect: boolean; damage: number; combo: number; totalScore: number; wait_ms: number }) => {
+      setDamage(result.totalScore)
+      setCombo(result.combo)
+      if (result.isCorrect) {
+        shot.current += 1
+        setHit({ shot: shot.current, damage: result.damage })
+        const bonus = result.damage > 100 ? `คอมโบ x${result.combo}! ` : ''
+        setFeedback({ correct: true, text: `${bonus}ตีบอส ${result.damage}!` })
+        later(FEEDBACK_MS)
+      } else {
+        setFeedback({ correct: false, text: 'ยังไม่ถูก' })
+        setView({ name: 'wait', durationMs: result.wait_ms })
+        later(result.wait_ms + MARGIN_MS)
+      }
+    }
+    const onError = ({ message }: { message: string }) => {
+      // เกมกำลังจบ รอ game-finished
+      if (message === 'NO_ACTIVE_GAME' || message === 'BOSS_DEFEATED') return
+      if (message === 'TIME_EXPIRED') setFeedback({ correct: false, text: 'หมดเวลา!' })
+      later(FEEDBACK_MS)
+    }
+
+    const events = {
+      'coop-question': onQuestion,
+      'coop-wait': onWait,
+      'answer-result': onResult,
+      'answer-error': onError,
+      'boss-updated': setBoss,
+    }
+    Object.entries(events).forEach(([event, handler]) => socket.on(event, handler))
+    return () => {
+      window.clearTimeout(timer.current)
+      Object.entries(events).forEach(([event, handler]) => socket.off(event, handler))
+    }
+  }, [socket, requestNext])
+
+  useEffect(() => {
+    if (started) requestNext()
+  }, [started, joinCount, requestNext])
+
+  // ไม่ตอบจนหมดเวลา: ขอข้อถัดไปเอง
+  useEffect(() => {
+    if (view.name !== 'question' || selected) return
+    const timeout = window.setTimeout(requestNext, view.durationMs + MARGIN_MS)
+    return () => window.clearTimeout(timeout)
+  }, [view, selected, requestNext])
+
+  const answer = (optionKey: string) => {
+    if (!socket.connected || view.name !== 'question') return
+    setSelected(optionKey)
+    socket.emit('submit-answer', {
+      sessionQuestionId: Number(view.question.session_question_id),
+      selectedOptionKey: optionKey,
+    })
+  }
+
+  const status = [
+    combo > 1 ? `🔥 x${combo}` : '',
+    `⚔️ ${damage}`,
+    clock ? `⌛ ${formatClock(gameLeft)}` : '',
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <LiveStage
+      modeName="Coop Boss"
+      scene={<CoopBossScene state={bossSceneState([toAlly(session.roomPlayerId, session.name, true)], hit)} />}
+      question={view.name === 'question' ? view.question : undefined}
+      timeLeft={viewLeft}
+      status={status}
+      selected={selected}
+      feedback={feedback}
+      onAnswer={!selected && viewLeft > 0 ? answer : undefined}
+    >
+      {view.name === 'loading' && (
+        <div className="clear-layer">
+          <div className="clear-card">
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
+            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
+          </div>
+        </div>
+      )}
+      {view.name === 'wait' && (
+        <div className="clear-layer">
+          <div className="clear-card">
+            <span className="clear-title">ตอบผิด คอมโบขาด</span>
+            <span className="clear-count">⏳ รออีก {viewLeft} วินาที</span>
+          </div>
+        </div>
+      )}
+      {boss && <BossBar boss={boss} />}
+    </LiveStage>
+  )
+}

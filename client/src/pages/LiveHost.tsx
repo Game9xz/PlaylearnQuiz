@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast'
 import { AUTH_EXPIRED_EVENT, errorMessage, getToken } from '../api/http'
 import { createSocket } from '../api/socket'
 import {
-  finishGame, getPlayers, getRoom, getSessionQuestions, kickPlayer, startGame,
+  finishGame, getLiveStandings, getPlayers, getRoom, getSessionQuestions, kickPlayer, startGame,
   type LiveQuestion, type RoomInfo, type RoomPlayer, type Standing,
 } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
@@ -15,13 +15,20 @@ import Leaderboard from '../live/Leaderboard'
 import RaceTrack from '../live/RaceTrack'
 import { toRacer } from '../live/race'
 import { downloadGameExcel } from '../api/history'
+import { scoreUnit } from '../live/units'
+import { formatClock } from '../live/clock'
+import CoopBossScene from '../game/scenes/CoopBossScene'
+import { useStageScale } from '../game/GameStage'
+import BossBar from '../live/BossBar'
+import BossOutcome from '../live/BossOutcome'
+import { bossSceneState, toAlly, type Boss } from '../live/boss'
 
 interface Current {
   question: LiveQuestion
   durationMs: number
 }
 
-/** หน้าครู: classic เปิดคำถามทีละข้อ, racing ดูการแข่ง ทั้งสองโหมดดูอันดับและจบเกมได้ */
+/** หน้าครู: classic เปิดคำถามทีละข้อ โหมดอื่นผู้เล่นเดินเกมเอง ครูดูความคืบหน้า ทุกโหมดดูอันดับและจบเกมได้ */
 export default function LiveHost() {
   const { code = '' } = useParams()
   const navigate = useNavigate()
@@ -37,8 +44,13 @@ export default function LiveHost() {
   const [answered, setAnswered] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState('')
-  // racing: ระยะทางของแต่ละคน มาจาก score-updated
-  const [distances, setDistances] = useState<Record<string, number>>({})
+  // racing และ gold quest: ระยะทางหรือทองของแต่ละคน มาจาก score-updated
+  const [scores, setScores] = useState<Record<string, number>>({})
+  // gold quest และ coop boss: เวลาเกมที่เหลือ
+  const [clock, setClock] = useState<{ ms: number } | null>(null)
+  const gameLeft = useCountdown(clock?.ms ?? 0, clock)
+  const [boss, setBoss] = useState<Boss>()
+  const [hit, setHit] = useState<{ shot: number; damage: number } | null>(null)
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
 
   const loadQuestions = useCallback(async () => {
@@ -51,6 +63,16 @@ export default function LiveHost() {
       setCurrent((value) => value ?? { question: last, durationMs: Math.max(0, remaining) })
     }
     return list
+  }, [code])
+
+  // ครูไม่ได้รับข้อมูลเก่าจาก socket จึงดึงคะแนนกับเวลาตอนเข้าหน้า (รวม refresh กลางเกม)
+  const loadStandings = useCallback(async () => {
+    const standings = await getLiveStandings(code)
+    setClock({ ms: standings.game_remaining_ms })
+    setScores((all) => ({
+      ...all,
+      ...Object.fromEntries(standings.players.map((p) => [String(p.room_player_id), p.total_score])),
+    }))
   }, [code])
 
   useEffect(() => {
@@ -70,7 +92,10 @@ export default function LiveHost() {
           setMode(room.game_mode)
           setStatus(room.status)
           await loadPlayers()
-          if (room.status === 'in_progress') await loadQuestions()
+          if (room.status !== 'in_progress') return
+          await loadQuestions()
+          if (room.game_mode !== 'classic') await loadStandings()
+          if (room.game_mode === 'coop_boss') socket.emit('boss-status')
         })
         .catch((error) => toast(errorMessage(error)))
     })
@@ -84,7 +109,9 @@ export default function LiveHost() {
     })
     socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number }) => {
       setAnswered((count) => (count === null ? null : count + 1))
-      setDistances((all) => ({ ...all, [String(update.room_player_id)]: update.totalScore }))
+      setScores((all) => ({ ...all, [String(update.room_player_id)]: update.totalScore }))
+      // โหมดอื่นไม่ใช้ค่านี้
+      setHit((last) => ({ shot: (last?.shot ?? 0) + 1, damage: 100 }))
     })
     socket.on('question-ended', (summary: { correct_option_key: string; leaderboard: Standing[] }) => {
       setCorrect(summary.correct_option_key)
@@ -100,8 +127,10 @@ export default function LiveHost() {
       toast('บัญชีนี้ถูกระงับ')
       window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
     })
-    socket.on('game-finished', ({ leaderboard }) => {
+    socket.on('boss-updated', setBoss)
+    socket.on('game-finished', ({ leaderboard, boss: result }) => {
       setBoard(leaderboard)
+      setBoss(result)
       setStatus('finished')
     })
 
@@ -109,7 +138,7 @@ export default function LiveHost() {
       active = false
       socket.disconnect()
     }
-  }, [code, toast, loadQuestions, navigate])
+  }, [code, toast, loadQuestions, loadStandings, navigate])
 
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true)
@@ -129,7 +158,12 @@ export default function LiveHost() {
     await startGame(code)
     setStatus('in_progress')
     const list = await loadQuestions()
-    if (mode !== 'racing' && list[0]) openQuestion(list[0])
+    if (mode === 'classic') {
+      if (list[0]) openQuestion(list[0])
+    } else {
+      await loadStandings()
+      if (mode === 'coop_boss') socketRef.current?.emit('boss-status')
+    }
   })
 
   const next = current
@@ -147,7 +181,8 @@ export default function LiveHost() {
       <Shell title="ผลเกม">
         <div className="panel mode-results game-result">
           <h1 className="h1">จบเกมแล้ว!</h1>
-          <Leaderboard rows={board} unit={mode === 'racing' ? 'เมตร' : undefined} />
+          {boss && <BossOutcome boss={boss} />}
+          <Leaderboard rows={board} unit={scoreUnit(mode)} />
           <Button variant="secondary" disabled={busy} onClick={() => run(() => downloadGameExcel(code))}>⬇ ดาวน์โหลดผล Excel</Button>
           <Button variant="cyan" onClick={() => navigate('/host')}>เปิดห้องใหม่</Button>
         </div>
@@ -195,17 +230,54 @@ export default function LiveHost() {
     )
   }
 
+  // อันดับสดของโหมดที่ผู้เล่นเดินเกมเอง คะแนนเท่ากันได้อันดับเดียวกัน (racing ตอนจบ server ตัดสินด้วยเวลา)
+  const sorted = players
+    .map((player) => ({ ...player, total_score: scores[String(player.room_player_id)] ?? 0 }))
+    .filter((player) => player.connection_status === 'connected' || player.total_score > 0)
+    .sort((a, b) => b.total_score - a.total_score)
+  const rows = sorted.map((player) => ({
+    ...player,
+    rank: sorted.findIndex((other) => other.total_score === player.total_score) + 1,
+  }))
+
+  if (mode === 'coop_boss') {
+    return (
+      <Shell title={`ห้อง ${code}`}>
+        <BossStage
+          allies={connected.map((p) => toAlly(p.room_player_id, p.player_name))}
+          hit={hit}
+          boss={boss}
+          clock={clock ? formatClock(gameLeft) : '--:--'}
+        />
+        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
+          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+            🏁 จบเกม
+          </Button>
+        </div>
+        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="ดาเมจ" /></div>
+      </Shell>
+    )
+  }
+
+  if (mode === 'gold_quest') {
+    return (
+      <Shell title={`ห้อง ${code}`}>
+        <div className="banner" style={{ textAlign: 'center' }}>
+          <h3>💰 Gold Quest · ผู้เล่น {connected.length} คน</h3>
+          <span className="banner-code">⌛ {clock ? formatClock(gameLeft) : '--:--'}</span>
+        </div>
+        <div className="row" style={{ gap: 12, justifyContent: 'center', marginTop: 16 }}>
+          <Button variant="green" size="lg" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+            🏁 จบเกม
+          </Button>
+        </div>
+        <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={rows} unit="ทอง" /></div>
+      </Shell>
+    )
+  }
+
   if (mode === 'racing') {
     const total = questions.length
-    const racing = players
-      .map((player) => ({ ...player, total_score: distances[String(player.room_player_id)] ?? 0 }))
-      .filter((player) => player.connection_status === 'connected' || player.total_score > 0)
-      .sort((a, b) => b.total_score - a.total_score)
-    // ระยะเท่ากันได้อันดับเดียวกันระหว่างแข่ง ตอนจบ server ตัดสินด้วยเวลา
-    const rows = racing.map((player) => ({
-      ...player,
-      rank: racing.findIndex((other) => other.total_score === player.total_score) + 1,
-    }))
 
     return (
       <Shell title={`ห้อง ${code}`}>
@@ -246,5 +318,30 @@ export default function LiveHost() {
       </div>
       {board.length > 0 && <div className="panel" style={{ marginTop: 16 }}><Leaderboard rows={board} /></div>}
     </Shell>
+  )
+}
+
+/** ฉากบอสสำหรับฉายหน้าห้อง */
+function BossStage({ allies, hit, boss, clock }: {
+  allies: ReturnType<typeof toAlly>[]
+  hit: { shot: number; damage: number } | null
+  boss?: Boss
+  clock: string
+}) {
+  const { containerRef, scale, offset } = useStageScale(false)
+  return (
+    <div className="game-stage" ref={containerRef}>
+      <div className="game-world" style={{ transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})` }}>
+        <CoopBossScene state={bossSceneState(allies, hit)} />
+        <div className="game-hud">
+          <div className="game-hud-bar">
+            <span className="game-hud-mode">Coop Boss</span>
+            <span className="game-hud-timer">⌛ {clock}</span>
+            <span className="game-hud-score">ผู้เล่น {allies.length} คน</span>
+          </div>
+        </div>
+        {boss && <BossBar boss={boss} />}
+      </div>
+    </div>
   )
 }

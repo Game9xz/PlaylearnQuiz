@@ -18,10 +18,13 @@ export function useCountdown(durationMs: number, key: unknown): number {
 }
 
 interface Props {
-  question: LiveQuestion
+  /** ไม่ส่ง = ช่วงที่ไม่มีคำถาม (เลือกหีบ, เลือกเป้าหมาย) */
+  question?: Pick<LiveQuestion, 'question_text' | 'image_url' | 'options' | 'time_limit'> & { question_order?: number }
   totalQuestions?: number
   timeLeft: number
   score?: number
+  /** ข้อความมุมขวาบนแทนคะแนน */
+  status?: string
   chips?: string[]
   selected?: string
   correct?: string
@@ -32,13 +35,15 @@ interface Props {
   modeName?: string
   /** ฉากหลัง ไม่ส่ง = ฉาก classic */
   scene?: ReactNode
+  /** ชั้นที่วางทับฉาก */
+  children?: ReactNode
 }
 
 export default function LiveStage({
-  question, totalQuestions, timeLeft, score, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background,
+  question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background, children,
 }: Props) {
   const { containerRef, scale, offset } = useStageScale(false)
-  const image = assetUrl(question.image_url)
+  const image = assetUrl(question?.image_url)
   const scene = {
     classicMood: feedback ? (feedback.correct ? ('happy' as const) : ('sad' as const)) : ('neutral' as const),
     players: [{ id: 'me', name: '', avatar }],
@@ -52,43 +57,49 @@ export default function LiveStage({
         <div className="game-hud">
           <div className="game-hud-bar">
             <span className="game-hud-mode">{modeName}</span>
-            <span className={`game-hud-timer${timeLeft <= 5 ? ' is-low' : ''}`}>⏱ {timeLeft}s</span>
-            <span className="game-hud-score">{score === undefined ? '' : `⭐ ${score}`}</span>
+            <span className={`game-hud-timer${question && timeLeft <= 5 ? ' is-low' : ''}`}>{question ? `⏱ ${timeLeft}s` : ''}</span>
+            <span className="game-hud-score">{status ?? (score === undefined ? '' : `⭐ ${score}`)}</span>
           </div>
           <div className="game-hud-progress">
-            <span style={{ width: `${(timeLeft / Math.max(1, question.time_limit)) * 100}%` }} />
+            {question && <span style={{ width: `${(timeLeft / Math.max(1, question.time_limit)) * 100}%` }} />}
           </div>
           <div className="game-hud-chips">
-            <span className="game-chip">ข้อ {question.question_order}{totalQuestions ? `/${totalQuestions}` : ''}</span>
+            {question?.question_order !== undefined && (
+              <span className="game-chip">ข้อ {question.question_order}{totalQuestions ? `/${totalQuestions}` : ''}</span>
+            )}
             {chips.map((chip) => <span key={chip} className="game-chip">{chip}</span>)}
           </div>
         </div>
 
-        <div className="question-layer">
-          <div className="question-card">
-            <p className="question-text">{question.question_text}</p>
-            {image && <img src={image} alt="ภาพประกอบคำถาม" style={{ maxHeight: 160, maxWidth: '100%' }} />}
+        {question && (
+          <div className="question-layer">
+            <div className="question-card">
+              <p className="question-text">{question.question_text}</p>
+              {image && <img src={image} alt="ภาพประกอบคำถาม" style={{ maxHeight: 160, maxWidth: '100%' }} />}
+            </div>
+            <div className="answer-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+              {question.options.map((option, index) => {
+                const isCorrect = correct === option.option_key
+                const isSelected = selected === option.option_key
+                return (
+                  <button
+                    key={option.option_key}
+                    type="button"
+                    className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
+                    style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
+                    disabled={!onAnswer}
+                    onClick={() => onAnswer?.(option.option_key)}
+                  >
+                    <span className="answer-badge">{option.option_key}</span>
+                    <span className="answer-text">{option.option_text}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          <div className="answer-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-            {question.options.map((option, index) => {
-              const isCorrect = correct === option.option_key
-              const isSelected = selected === option.option_key
-              return (
-                <button
-                  key={option.option_key}
-                  type="button"
-                  className={`answer-btn accent-${index % 4}${isCorrect ? ' is-correct' : ''}${correct && isSelected && !isCorrect ? ' is-wrong' : ''}`}
-                  style={!correct && selected && !isSelected ? { opacity: 0.45 } : undefined}
-                  disabled={!onAnswer}
-                  onClick={() => onAnswer?.(option.option_key)}
-                >
-                  <span className="answer-badge">{option.option_key}</span>
-                  <span className="answer-text">{option.option_text}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        )}
+
+        {children}
 
         {feedback && (
           <div className={`game-feedback${feedback.correct ? ' is-correct' : ' is-wrong'}`}>{feedback.text}</div>
