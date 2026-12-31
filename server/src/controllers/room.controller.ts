@@ -15,6 +15,7 @@ import {
   startGameSession,
   getPlayerGameSession,
   getSessionQuestions,
+  getLiveStandings,
   kickPlayer,
 } from "../services/room.service";
 
@@ -655,6 +656,55 @@ export async function getSessionQuestionsController(
     });
   } catch (error) {
     console.error("Get Session Questions Error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+}
+
+export async function getLiveStandingsController(
+  req: AuthRequest,
+  res: Response,
+) {
+  const roomCode = req.params.roomCode;
+
+  if (typeof roomCode !== "string" || !/^[A-Z0-9]{8}$/.test(roomCode)) {
+    return res.status(400).json({
+      message: "Invalid Room Code",
+    });
+  }
+
+  const hostId = req.user?.userId;
+
+  if (!hostId) {
+    return res.status(401).json({
+      message: "Unauthorized",
+    });
+  }
+
+  try {
+    const result = await getLiveStandings(roomCode, hostId);
+
+    if (result.status === "ROOM_NOT_FOUND") {
+      return res.status(404).json({
+        message: "Room not found",
+      });
+    }
+
+    if (result.status === "NO_ACTIVE_SESSION") {
+      return res.status(409).json({
+        message: "No active game session found for this room",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Standings retrieved successfully",
+      game_remaining_ms: result.game_remaining_ms,
+      players: result.players,
+    });
+  } catch (error) {
+    console.error("Get Live Standings Error:", error);
 
     return res.status(500).json({
       message: "Internal server error",
