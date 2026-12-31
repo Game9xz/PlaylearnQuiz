@@ -38,6 +38,16 @@ function shuffle<T>(items: T[]): T[] {
   return items
 }
 
+const GAME_MINUTES = [3, 5, 7, 10]
+
+/** ชื่อโหมดฝั่งหน้าเว็บ -> ฝั่ง server */
+const LIVE_MODES = {
+  classic: 'classic',
+  racing: 'racing',
+  goldquest: 'gold_quest',
+  'coop-boss-battle': 'coop_boss',
+} as const
+
 export default function Host() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -45,6 +55,7 @@ export default function Host() {
   // ชุดที่ admin ถอดเอามาเปิดห้องไม่ได้ ไม่ต้องให้เลือก
   const banks = useQuestionBanks().filter((item) => !item.blocked)
   const [creating, setCreating] = useState(false)
+  const [gameMinutes, setGameMinutes] = useState(7)
   const [bankId, setBankId] = useState(banks[0]?.id ?? '')
   const [mode, setMode] = useState<GameMode>('classic')
   const [step, setStep] = useState<'select' | 'settings'>('select')
@@ -83,8 +94,9 @@ export default function Host() {
     }
   }
 
-  // เล่นหลายเครื่องผ่าน server ได้เฉพาะ Classic กับ Racing โหมดอื่นยังเป็นตัวจำลองในเครื่อง
-  const liveMode = mode === 'classic' || mode === 'racing' ? mode : null
+  // Tower Defense ยังเป็นตัวจำลองในเครื่อง โหมดอื่นเล่นหลายเครื่องผ่าน server
+  const liveMode = mode === 'tower-defense' ? null : LIVE_MODES[mode]
+  const isTimed = liveMode === 'gold_quest' || liveMode === 'coop_boss'
   const isLive = liveMode !== null && usesServerBanks()
 
   const createLiveRoom = async () => {
@@ -95,6 +107,7 @@ export default function Host() {
         set_id: bank.id,
         game_mode: liveMode,
         shuffle_questions: settings.questionOrder === 'random',
+        game_minutes: gameMinutes,
       })
       navigate(`/live/host/${room.room_code}`)
     } catch (error) {
@@ -135,6 +148,7 @@ export default function Host() {
 
   const resetSettings = () => {
     setSettings(defaultSettings(bank?.questions.length ?? 1, mode, defaultChosenBlook))
+    setGameMinutes(7)
   }
 
   return (
@@ -250,6 +264,28 @@ export default function Host() {
               <h2 className="host-settings-subtitle">{selectedMode.name} Settings</h2>
 
               <section className="host-settings-section">
+                {isLive && isTimed && (
+                <div className="host-setting-line">
+                  <div>
+                    <strong>เวลาเกม</strong>
+                    <small>{liveMode === 'coop_boss' ? 'ต้องปราบบอสให้ทันเวลา' : 'หมดเวลาแล้วเกมจบเอง'}</small>
+                  </div>
+                  <div className="host-segmented">
+                    {GAME_MINUTES.map((minutes) => (
+                      <button
+                        key={minutes}
+                        type="button"
+                        className={gameMinutes === minutes ? 'active' : ''}
+                        aria-pressed={gameMinutes === minutes}
+                        onClick={() => setGameMinutes(minutes)}
+                      >
+                        {minutes} นาที
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                )}
+
                 {!isLive && (
                 <div className="host-setting-line">
                   <div>

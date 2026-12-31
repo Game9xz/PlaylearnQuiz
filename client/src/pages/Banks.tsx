@@ -233,7 +233,7 @@ export default function Banks() {
                   className={`favorite-heart ${favoriteIds.includes(bank.id) ? 'is-favorite' : ''}`}
                   aria-label={favoriteIds.includes(bank.id) ? `Remove ${bank.title} from favorites` : `Add ${bank.title} to favorites`}
                   aria-pressed={favoriteIds.includes(bank.id)}
-                  onClick={() => setFavoriteIds(toggleFavoriteBank(bank.id))}
+                  onClick={() => setFavoriteIds(toggleFavoriteBank(bank.id, (message) => toast(message, 'error')))}
                 >
                   {favoriteIds.includes(bank.id) ? '♥' : '♡'}
                 </button>

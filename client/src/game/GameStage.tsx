@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { GAME_MODES } from '../data/mockData'
-import type { GameEngine } from './engine'
+import { CHEST_REWARDS, type GameEngine } from './engine'
 import { TD_ROUND_SIZE, TD_TOWER_TYPES } from './towerDefense'
 import type { EngineState, TowerTypeId } from './types'
 import ClassicScene from './scenes/ClassicScene'
@@ -92,7 +92,10 @@ export default function GameStage({ engine, state }: { engine: GameEngine; state
         {state.mode === 'classic' && <ClassicScene state={state} />}
         {state.mode === 'racing' && <RacingScene state={state} />}
         {state.mode === 'goldquest' && (
-          <GoldQuestScene state={state} onPickChest={(reward) => engine.pickChest(reward)} />
+          <GoldQuestScene
+            state={state}
+            onPickChest={() => engine.pickChest(CHEST_REWARDS[Math.floor(Math.random() * CHEST_REWARDS.length)])}
+          />
         )}
         {state.mode === 'coop-boss-battle' && <CoopBossScene state={state} />}
         {state.mode === 'tower-defense' && <TowerDefenseScene engine={engine} />}

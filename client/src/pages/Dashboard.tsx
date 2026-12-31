@@ -7,6 +7,7 @@ import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
 import PublicLibrary from '../library/PublicLibrary'
 import type { QuestionBank } from '../types'
 import StudentHome from './StudentHome'
+import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
 
 function BankCard({ bank, onClick, favorite, onToggleFavorite }: { bank: QuestionBank; onClick: () => void; favorite: boolean; onToggleFavorite: () => void }) {
@@ -32,6 +33,7 @@ function BankCard({ bank, onClick, favorite, onToggleFavorite }: { bank: Questio
 
 export function Discover() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const banks = useQuestionBanks()
@@ -72,7 +74,7 @@ export function Discover() {
             bank={bank}
             onClick={() => navigate(`/banks/${bank.id}`)}
             favorite={favoriteIds.includes(bank.id)}
-            onToggleFavorite={() => setFavoriteIds(toggleFavoriteBank(bank.id))}
+            onToggleFavorite={() => setFavoriteIds(toggleFavoriteBank(bank.id, (message) => toast(message, 'error')))}
           />
         ))}
       </div>

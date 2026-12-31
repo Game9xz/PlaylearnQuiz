@@ -1,0 +1,224 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Socket } from 'socket.io-client'
+import type { LiveQuestion, PlayerSession } from '../api/rooms'
+import GoldQuestScene from '../game/scenes/GoldQuestScene'
+import { useToast } from '../components/Toast'
+import LiveStage, { useCountdown } from './LiveStage'
+import { toRacer } from './race'
+import { formatClock } from './clock'
+
+/** เวลาโชว์ผลก่อนไปขั้นถัดไป */
+const FEEDBACK_MS = 1500
+
+interface GoldState {
+  gold: number
+  game_remaining_ms: number
+}
+
+interface GoldQuestion extends Omit<LiveQuestion, 'question_order' | 'started_at' | 'remaining_ms'>, GoldState {
+  remaining_ms: number
+}
+
+interface Target {
+  room_player_id: number | string
+  player_name: string
+  gold: number
+}
+
+type View =
+  | { name: 'loading' }
+  | { name: 'question'; question: GoldQuestion; durationMs: number }
+  | { name: 'chest' }
+  | { name: 'steal'; targets: Target[] }
+
+interface Props {
+  socket: Socket
+  session: PlayerSession
+  started: boolean
+  /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอสถานะใหม่ */
+  joinCount: number
+}
+
+/** ผู้เล่นโหมด Gold Quest: ตอบถูกได้เปิดหีบ ผลหีบ ทอง และเวลาตัดสินที่ server */
+export default function GoldPlay({ socket, session, started, joinCount }: Props) {
+  const { toast } = useToast()
+  const [view, setView] = useState<View>({ name: 'loading' })
+  const [gold, setGold] = useState(0)
+  const [clock, setClock] = useState<{ ms: number } | null>(null)
+  const [selected, setSelected] = useState<string>()
+  /** ส่งคำสั่งเปิดหีบหรือขโมยไปแล้ว กันกดซ้ำ */
+  const [picked, setPicked] = useState(false)
+  const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
+  const timer = useRef<number>()
+  const gameLeft = useCountdown(clock?.ms ?? 0, clock)
+  const timeLeft = useCountdown(view.name === 'question' ? view.durationMs : 0, view)
+
+  // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
+  const requestNext = useCallback(() => {
+    if (socket.connected) socket.emit('gold-next')
+  }, [socket])
+
+  useEffect(() => {
+    const later = (step: () => void) => {
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(step, FEEDBACK_MS)
+    }
+    /** server ส่งสถานะใหม่มา ล้างของค้างจากขั้นก่อน */
+    const show = (next: View, state?: Partial<GoldState>) => {
+      window.clearTimeout(timer.current)
+      if (state?.gold !== undefined) setGold(state.gold)
+      if (state?.game_remaining_ms !== undefined) setClock({ ms: state.game_remaining_ms })
+      setSelected(undefined)
+      setPicked(false)
+      setFeedback(null)
+      setView(next)
+    }
+
+    const onQuestion = (question: GoldQuestion) =>
+      show({ name: 'question', question, durationMs: question.remaining_ms }, question)
+    const onChests = (state: GoldState) => show({ name: 'chest' }, state)
+    // หลังเปิดได้หีบขโมย ต้องรอให้อ่านผลหีบก่อน แต่ตอนต่อกลับให้แสดงทันที (มีทองติดมาด้วย)
+    const onTargets = ({ targets, ...state }: { targets: Target[] } & Partial<GoldState>) => {
+      const open = () => show({ name: 'steal', targets }, state)
+      if (state.gold === undefined) later(open)
+      else open()
+    }
+    const onResult = (result: { isCorrect: boolean; totalScore: number }) => {
+      setGold(result.totalScore)
+      setFeedback({
+        correct: result.isCorrect,
+        text: result.isCorrect ? 'ถูกต้อง! เลือกหีบ 1 ใบ' : 'ยังไม่ถูก',
+      })
+      later(result.isCorrect ? () => show({ name: 'chest' }) : requestNext)
+    }
+    const onChest = (result: { reward: 'gold' | 'steal' | 'nothing'; amount: number; totalScore: number }) => {
+      setGold(result.totalScore)
+      const text = {
+        gold: `ได้ ${result.amount} ทอง!`,
+        steal: 'ได้สิทธิ์ขโมยทอง!',
+        nothing: 'หีบว่างเปล่า',
+      }[result.reward]
+      setFeedback({ correct: result.reward !== 'nothing', text })
+      if (result.reward !== 'steal') later(requestNext)
+    }
+    const onSteal = (result: { amount: number; totalScore: number }) => {
+      setGold(result.totalScore)
+      setFeedback({ correct: true, text: `ขโมยมาได้ ${result.amount} ทอง!` })
+      later(requestNext)
+    }
+    const onStolen = (result: { by: string; amount: number; totalScore: number }) => {
+      setGold(result.totalScore)
+      if (result.amount > 0) toast(`😱 ${result.by} ขโมยทองของคุณไป ${result.amount}`)
+    }
+    const onError = ({ message }: { message: string }) => {
+      if (message === 'NO_ACTIVE_GAME') return
+      if (message === 'TIME_EXPIRED') setFeedback({ correct: false, text: 'หมดเวลา!' })
+      // สถานะไม่ตรงกับ server (เช่น เปิดสองแท็บ) ขอใหม่
+      later(requestNext)
+    }
+
+    const events = {
+      'gold-question': onQuestion,
+      'gold-chests': onChests,
+      'gold-targets': onTargets,
+      'answer-result': onResult,
+      'gold-chest-result': onChest,
+      'gold-steal-result': onSteal,
+      'gold-stolen': onStolen,
+      'answer-error': onError,
+    }
+    Object.entries(events).forEach(([event, handler]) => socket.on(event, handler))
+    return () => {
+      window.clearTimeout(timer.current)
+      Object.entries(events).forEach(([event, handler]) => socket.off(event, handler))
+    }
+  }, [socket, requestNext, toast])
+
+  useEffect(() => {
+    if (started) requestNext()
+  }, [started, joinCount, requestNext])
+
+  // ไม่ตอบจนหมดเวลา: ขอข้อถัดไปเอง (เผื่อเวลาเล็กน้อยให้ server นับว่าหมดแล้วจริง)
+  useEffect(() => {
+    if (view.name !== 'question' || selected) return
+    const timeout = window.setTimeout(requestNext, view.durationMs + 300)
+    return () => window.clearTimeout(timeout)
+  }, [view, selected, requestNext])
+
+  const me = toRacer(session.roomPlayerId, session.name, 0, 1, true)
+  const openChest = (chest: number) => {
+    if (!socket.connected || picked) return
+    setPicked(true)
+    socket.emit('gold-open-chest', { chest })
+  }
+  const steal = (roomPlayerId: number | string) => {
+    if (!socket.connected || picked) return
+    setPicked(true)
+    socket.emit('gold-steal', { roomPlayerId })
+  }
+  const answer = (optionKey: string) => {
+    if (!socket.connected || view.name !== 'question') return
+    setSelected(optionKey)
+    socket.emit('submit-answer', {
+      sessionQuestionId: Number(view.question.session_question_id),
+      selectedOptionKey: optionKey,
+    })
+  }
+
+  return (
+    <LiveStage
+      modeName="Gold Quest"
+      scene={(
+        <GoldQuestScene
+          state={{ players: [me], currentPlayerId: me.id, chestPhase: view.name === 'chest' && !picked }}
+          onPickChest={openChest}
+        />
+      )}
+      question={view.name === 'question' ? view.question : undefined}
+      timeLeft={timeLeft}
+      status={`💰 ${gold} ทอง${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`}
+      selected={selected}
+      feedback={feedback}
+      onAnswer={!selected && timeLeft > 0 ? answer : undefined}
+    >
+      {view.name === 'loading' && (
+        <div className="clear-layer">
+          <div className="clear-card">
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
+            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
+          </div>
+        </div>
+      )}
+      {view.name === 'chest' && !picked && !feedback && (
+        <div className="clear-layer">
+          <div className="clear-card">
+            <span className="clear-title">ตอบถูก! เลือกหีบ 1 ใบ 🎁</span>
+          </div>
+        </div>
+      )}
+      {view.name === 'steal' && !feedback && (
+        <div className="placement-layer">
+          <div className="placement-card">
+            <div className="placement-head">
+              <h3 className="placement-title">🦊 เลือกคนที่จะขโมยทอง</h3>
+            </div>
+            <div className="tower-shop">
+              {view.targets.map((target) => (
+                <button
+                  key={target.room_player_id}
+                  type="button"
+                  className="tower-option"
+                  disabled={picked}
+                  onClick={() => steal(target.room_player_id)}
+                >
+                  <span className="tower-name">{target.player_name}</span>
+                  <span className="tower-cost">💰 {target.gold}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </LiveStage>
+  )
+}

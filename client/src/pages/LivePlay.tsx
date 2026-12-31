@@ -7,6 +7,11 @@ import type { LiveQuestion, PlayerSession, Standing } from '../api/rooms'
 import LiveStage, { useCountdown } from '../live/LiveStage'
 import Leaderboard from '../live/Leaderboard'
 import RacePlay from '../live/RacePlay'
+import GoldPlay from '../live/GoldPlay'
+import CoopPlay from '../live/CoopPlay'
+import BossOutcome from '../live/BossOutcome'
+import type { Boss } from '../live/boss'
+import { scoreUnit } from '../live/units'
 
 /** เก็บใน sessionStorage: refresh แล้วกลับเข้าเกมเดิมได้ และแต่ละแท็บเป็นผู้เล่นคนละคน */
 export const PLAYER_SESSION_KEY = 'playlearn_player_session'
@@ -24,7 +29,7 @@ interface Current {
   durationMs: number
 }
 
-/** หน้าผู้เล่น (classic และ racing) ไม่ต้องมีบัญชี */
+/** หน้าผู้เล่น (classic, racing, gold quest, coop boss) ไม่ต้องมีบัญชี */
 export default function LivePlay() {
   const navigate = useNavigate()
   const [session] = useState(loadSession)
@@ -41,6 +46,7 @@ export default function LivePlay() {
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
   const [board, setBoard] = useState<Standing[] | null>(null)
   const [error, setError] = useState('')
+  const [boss, setBoss] = useState<Boss>()
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
 
   useEffect(() => {
@@ -97,8 +103,9 @@ export default function LivePlay() {
       setMe(result.me)
       if (result.me) setScore(result.me.total_score)
     })
-    socket.on('game-finished', ({ leaderboard }) => {
+    socket.on('game-finished', ({ leaderboard, boss: result }) => {
       sessionStorage.removeItem(PLAYER_SESSION_KEY)
+      setBoss(result)
       setBoard(leaderboard)
     })
 
@@ -130,7 +137,8 @@ export default function LivePlay() {
       {board ? (
         <div className="panel mode-results game-result">
           <h1 className="h1">จบเกมแล้ว!</h1>
-          <Leaderboard rows={board} currentId={session.roomPlayerId} unit={mode === 'racing' ? 'เมตร' : undefined} />
+          {boss && <BossOutcome boss={boss} />}
+          <Leaderboard rows={board} currentId={session.roomPlayerId} unit={scoreUnit(mode)} />
           <Button variant="cyan" onClick={() => navigate('/join')}>เข้าห้องอื่น</Button>
         </div>
       ) : (
@@ -143,6 +151,10 @@ export default function LivePlay() {
           )}
           {mode === 'racing' && socketRef.current ? (
             <RacePlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+          ) : mode === 'gold_quest' && socketRef.current ? (
+            <GoldPlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+          ) : mode === 'coop_boss' && socketRef.current ? (
+            <CoopPlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
           ) : current ? (
             <>
               <LiveStage

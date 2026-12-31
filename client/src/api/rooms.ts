@@ -44,7 +44,7 @@ export interface PlayerSession {
   name: string
 }
 
-export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing'; shuffle_questions: boolean }) =>
+export const createRoom = (body: { set_id: string; game_mode: 'classic' | 'racing' | 'gold_quest' | 'coop_boss'; shuffle_questions: boolean; game_minutes?: number }) =>
   api<{ room: RoomInfo }>('/api/rooms', { method: 'POST', body }).then((data) => data.room)
 
 export const getRoom = (code: string) =>
@@ -60,6 +60,10 @@ export const startGame = (code: string) => api(`/api/rooms/${code}/start`, { met
 
 export const getSessionQuestions = (code: string) =>
   api<{ questions: LiveQuestion[] }>(`/api/rooms/${code}/session/questions`).then((data) => data.questions)
+
+/** อันดับกลางเกมและเวลาเกมที่เหลือ (ครูเท่านั้น) */
+export const getLiveStandings = (code: string) =>
+  api<{ game_remaining_ms: number; players: Omit<Standing, 'rank'>[] }>(`/api/rooms/${code}/session/standings`)
 
 export const finishGame = (code: string) =>
   api(`/api/rooms/${code}/status`, { method: 'PATCH', body: { status: 'finished' } })

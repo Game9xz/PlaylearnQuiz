@@ -1,4 +1,3 @@
-import { CHEST_REWARDS } from '../engine'
 import type { EngineState } from '../types'
 import WorldSprite from '../WorldSprite'
 import { blookSprite } from '../avatars'
@@ -11,16 +10,12 @@ export default function GoldQuestScene({
   state,
   onPickChest,
 }: {
-  state: EngineState
-  onPickChest: (reward: number) => void
+  state: Pick<EngineState, 'players' | 'currentPlayerId' | 'chestPhase'>
+  /** หีบที่เลือก 1-3 ส่วนรางวัลตัดสินข้างนอก (เครื่องจำลอง หรือ server) */
+  onPickChest: (chest: number) => void
 }) {
   const currentAvatar = state.players.find((player) => player.id === state.currentPlayerId)?.avatar ?? ''
   const open = state.chestPhase
-
-  const pick = () => {
-    const reward = CHEST_REWARDS[Math.floor(Math.random() * CHEST_REWARDS.length)]
-    onPickChest(reward)
-  }
 
   return (
     <div className="scene scene-goldquest">
@@ -35,7 +30,7 @@ export default function GoldQuestScene({
           y={GROUND_Y + 0.95}
           heightUnits={1.9}
           className={`scene-sprite chest${open ? ' chest-open' : ''}`}
-          onClick={open ? pick : undefined}
+          onClick={open ? () => onPickChest(index + 1) : undefined}
           title={open ? 'เปิดหีบสมบัติ' : undefined}
         />
       ))}
