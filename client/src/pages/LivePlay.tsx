@@ -62,12 +62,13 @@ export default function LivePlay() {
   const [board, setBoard] = useState<Standing[] | null>(null)
   const [error, setError] = useState('')
   const [boss, setBoss] = useState<Boss>()
-  // tower defense: จบเกมแล้วรอให้ฉากเล่นระลอกที่ค้างอยู่ให้จบก่อนโชว์ผล
+  // tower defense รอฉากเล่นระลอกที่ค้าง และ coop boss รอท่าตายของบอส ก่อนโชว์ผล
   const [animating, setAnimating] = useState(false)
   // racing และ tower defense: เล่นจบก่อนเพื่อน รอที่หน้าตารางอันดับ
   const [finishedTitle, setFinishedTitle] = useState<string | null>(null)
   const [boardRows, setBoardRows] = useState<BoardRow[] | null>(null)
   const waitingBoard = finishedTitle !== null && boardRows !== null
+  const stopAnimating = useCallback(() => setAnimating(false), [])
   const finishRace = useCallback(() => setFinishedTitle('ตอบครบทุกข้อแล้ว'), [])
   const finishTower = useCallback((hp: number) => setFinishedTitle(hp > 0 ? 'รอดครบ 10 ระลอก' : 'ฐานแตกแล้ว'), [])
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
@@ -137,6 +138,7 @@ export default function LivePlay() {
       sessionStorage.removeItem(PLAYER_SESSION_KEY)
       setBoss(result)
       setBoard(leaderboard)
+      if (result?.defeated) setAnimating(true)
     })
 
     return () => {
@@ -256,7 +258,13 @@ export default function LivePlay() {
           ) : mode === 'gold_quest' && socketRef.current ? (
             <GoldPlay socket={socketRef.current} started={started} joinCount={joinCount} />
           ) : mode === 'coop_boss' && socketRef.current ? (
-            <CoopPlay socket={socketRef.current} started={started} joinCount={joinCount} />
+            <CoopPlay
+              socket={socketRef.current}
+              started={started}
+              joinCount={joinCount}
+              defeated={Boolean(board && boss?.defeated)}
+              onDead={stopAnimating}
+            />
           ) : mode === 'tower_defense' && socketRef.current ? (
             <TdPlay
               socket={socketRef.current}

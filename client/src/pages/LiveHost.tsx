@@ -20,7 +20,7 @@ import CoopBossScene from '../game/scenes/CoopBossScene'
 import { useStageScale } from '../game/useStageScale'
 import BossBar from '../live/BossBar'
 import BossOutcome from '../live/BossOutcome'
-import { bossSceneState, type Boss } from '../live/boss'
+import type { Boss, BossHit } from '../live/boss'
 import Icon from '../components/Icon'
 
 interface Current {
@@ -59,7 +59,13 @@ export default function LiveHost() {
   const [clock, setClock] = useState<{ ms: number } | null>(null)
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const [boss, setBoss] = useState<Boss>()
-  const [hit, setHit] = useState<{ shot: number; damage: number } | null>(null)
+  const [hits, setHits] = useState<BossHit[]>([])
+  const hitId = useRef(0)
+  // บอสตายแล้ว กำลังเล่นท่าตายก่อนไปหน้าสรุป
+  const [dying, setDying] = useState(false)
+  // บอสเดินเข้าฉากเฉพาะตอนครูกดเริ่มเกม (refresh กลางเกมไม่ต้อง)
+  const [walkIn, setWalkIn] = useState(false)
+  const showResult = useCallback(() => setStatus('finished'), [])
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
 
   const loadQuestions = useCallback(async () => {
@@ -130,7 +136,7 @@ export default function LiveHost() {
       setAnswered(0)
       setCurrent({ question, durationMs: question.time_limit * 1000 })
     })
-    socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number; wave?: number; hp?: number }) => {
+    socket.on('score-updated', (update: { room_player_id: number | string; totalScore: number; damage?: number; wave?: number; hp?: number }) => {
       if (update.wave !== undefined) {
         setWaves((all) => ({ ...all, [String(update.room_player_id)]: update.wave! }))
       }
@@ -139,8 +145,11 @@ export default function LiveHost() {
       }
       setAnswered((count) => (count === null ? null : count + 1))
       setScores((all) => ({ ...all, [String(update.room_player_id)]: update.totalScore }))
-      // โหมดอื่นไม่ใช้ค่านี้
-      setHit((last) => ({ shot: (last?.shot ?? 0) + 1, damage: 100 }))
+      // coop boss: ยิงกระสุนหนึ่งชุดต่อหนึ่งคำตอบ
+      if (update.damage) {
+        const hit = { id: ++hitId.current, damage: update.damage }
+        setHits((all) => [...all.slice(-29), hit])
+      }
     })
     socket.on('question-ended', (summary: { correct_option_key: string; leaderboard: Standing[] }) => {
       setCorrect(summary.correct_option_key)
@@ -161,7 +170,8 @@ export default function LiveHost() {
     socket.on('game-finished', ({ leaderboard, boss: result }) => {
       setBoard(leaderboard)
       setBoss(result)
-      setStatus('finished')
+      if (result?.defeated) setDying(true)
+      else setStatus('finished')
     })
 
     return () => {
@@ -169,6 +179,13 @@ export default function LiveHost() {
       socket.disconnect()
     }
   }, [code, toast, loadQuestions, loadStandings, navigate])
+
+  // กันค้าง เช่น แท็บถูกซ่อนจนท่าตายไม่เดิน
+  useEffect(() => {
+    if (!dying) return
+    const timeout = window.setTimeout(showResult, 10000)
+    return () => window.clearTimeout(timeout)
+  }, [dying, showResult])
 
   const run = async (task: () => Promise<unknown>) => {
     setBusy(true)
@@ -186,6 +203,7 @@ export default function LiveHost() {
 
   const start = () => run(async () => {
     await startGame(code)
+    setWalkIn(true)
     setStatus('in_progress')
     const list = await loadQuestions()
     if (mode === 'classic') {
@@ -276,7 +294,7 @@ export default function LiveHost() {
   }))
 
   const finishButton = (
-    <button type="button" className="hs-btn is-green" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
+    <button type="button" className="hs-btn is-green" disabled={busy || dying} onClick={() => { void run(() => finishGame(code)) }}>
       <Icon name="sports_score" /> จบเกม
     </button>
   )
@@ -303,7 +321,7 @@ export default function LiveHost() {
       <HostScreen mode={mode} center={center} actions={finishButton}>
         {mode === 'coop_boss' && (
           <div className="hs-scene">
-            <BossStage hit={hit} boss={boss} />
+            <BossStage hits={hits} boss={boss} walkIn={walkIn} defeated={dying} onDead={showResult} />
           </div>
         )}
         {mode === 'racing' && (
@@ -360,15 +378,18 @@ export default function LiveHost() {
 }
 
 /** ฉากบอสสำหรับฉายหน้าห้อง */
-function BossStage({ hit, boss }: {
-  hit: { shot: number; damage: number } | null
+function BossStage({ boss, ...fight }: {
+  hits: BossHit[]
+  walkIn: boolean
+  defeated: boolean
+  onDead: () => void
   boss?: Boss
 }) {
   const { containerRef, scale } = useStageScale()
   return (
     <div className="game-stage" ref={containerRef}>
       <div className="game-world" style={{ transform: `scale(${scale})` }}>
-        <CoopBossScene state={bossSceneState(hit)} />
+        <CoopBossScene {...fight} />
         {boss && <BossBar boss={boss} />}
       </div>
     </div>

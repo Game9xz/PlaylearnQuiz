@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
 import type { LiveQuestion } from '../api/rooms'
 import CoopBossScene from '../game/scenes/CoopBossScene'
+import BossFight from '../game/BossFight'
 import LiveStage, { useCountdown } from './LiveStage'
 import BossBar from './BossBar'
 import QuestionPage from './QuestionPage'
-import { bossSceneState, type Boss } from './boss'
+import type { Boss, BossHit } from './boss'
 import { formatClock } from './clock'
 import { REVEAL_MS } from './reveal'
 import Icon from '../components/Icon'
@@ -42,10 +43,13 @@ interface Props {
   started: boolean
   /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอสถานะใหม่ */
   joinCount: number
+  /** เกมจบเพราะบอสตาย: เล่นท่าตายให้จบก่อนหน้าสรุป */
+  defeated: boolean
+  onDead: () => void
 }
 
 /** ผู้เล่นโหมด coop boss: ช่วยกันตีบอส ดาเมจ คอมโบ และเวลารอตัดสินที่ server */
-export default function CoopPlay({ socket, started, joinCount }: Props) {
+export default function CoopPlay({ socket, started, joinCount, defeated, onDead }: Props) {
   const [view, setView] = useState<View>({ name: 'loading' })
   const [boss, setBoss] = useState<Boss | null>(null)
   const [damage, setDamage] = useState(0)
@@ -54,7 +58,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
   const [selected, setSelected] = useState<string>()
   const [correct, setCorrect] = useState<string>()
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
-  const [hit, setHit] = useState<{ shot: number; damage: number } | null>(null)
+  const [hits, setHits] = useState<BossHit[]>([])
   const shot = useRef(0)
   const timer = useRef<number>()
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
@@ -81,7 +85,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
       setSelected(undefined)
       setCorrect(undefined)
       setFeedback(null)
-      setHit(null)
+      setHits([])
     }
 
     const onQuestion = (question: CoopQuestion) => {
@@ -98,7 +102,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
       setCombo(result.combo)
       if (result.isCorrect) {
         shot.current += 1
-        setHit({ shot: shot.current, damage: result.damage })
+        setHits([{ id: shot.current, damage: result.damage }])
         const bonus = result.damage > 100 ? `คอมโบ x${result.combo}! ` : ''
         setFeedback({ correct: true, text: `${bonus}ตีบอส ${result.damage}!` })
         later(CORRECT_MS, () => {
@@ -165,6 +169,19 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
     })
   }
 
+  // บอสตายแล้วไม่ต้องขอข้อใหม่ และไม่โชว์การ์ดทับฉาก
+  useEffect(() => {
+    if (defeated) window.clearTimeout(timer.current)
+  }, [defeated])
+
+  const fight = {
+    hits,
+    defeated,
+    onDead,
+    // ตอบผิด: บอสต่อยหนึ่งที
+    attackOnMount: view.name === 'wait' && !defeated,
+  }
+
   const status = (
     <>
       {combo > 1 && <><Icon name="local_fire_department" /> x{combo} · </>}
@@ -174,7 +191,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
   )
 
   // ตอนมีคำถามแสดงหน้าตอบเต็มหน้า ตอบเสร็จจึงสลับไปฉากเกม
-  if (view.name === 'question') {
+  if (view.name === 'question' && !defeated) {
     return (
       <QuestionPage
         question={view.question}
@@ -195,14 +212,12 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
         background="/game-art/map-boss.png"
         mode="Coop Boss"
         status={status}
-        message={feedback?.text ?? (view.name === 'loading'
+        message={defeated ? null : feedback?.text ?? (view.name === 'loading'
           ? (started ? 'กำลังโหลดคำถาม...' : 'รอครูเริ่มเกม')
           : view.name === 'wait' ? `ตอบผิด คอมโบขาด · รออีก ${viewLeft} วินาที` : null)}
       >
         {boss && <BossBar boss={boss} />}
-        <div key={hit?.shot ?? 0} className={`pstage-boss${hit ? ' is-hit' : ''}`}>
-          <img src="/game-art/dragon.png" alt="" />
-        </div>
+        <BossFight {...fight} />
       </PhoneStage>
     )
   }
@@ -210,12 +225,12 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
   return (
     <LiveStage
       modeName="Coop Boss"
-      scene={<CoopBossScene state={bossSceneState(hit)} />}
+      scene={<CoopBossScene {...fight} />}
       timeLeft={0}
       status={status}
-      feedback={feedback}
+      feedback={defeated ? null : feedback}
     >
-      {view.name === 'loading' && (
+      {view.name === 'loading' && !defeated && (
         <div className="clear-layer">
           <div className="clear-card">
             <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</span>
@@ -223,7 +238,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
           </div>
         </div>
       )}
-      {view.name === 'wait' && (
+      {view.name === 'wait' && !defeated && (
         <div className="clear-layer">
           <div className="clear-card">
             <span className="clear-title">ตอบผิด คอมโบขาด</span>
