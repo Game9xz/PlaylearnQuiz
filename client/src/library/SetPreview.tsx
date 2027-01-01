@@ -7,6 +7,7 @@ import { copySet, previewSet, type PreviewQuestion } from '../api/library'
 import { refreshServerBanks } from '../utils/questionBanks'
 import { Dialog } from '../admin/shared'
 import '../admin/admin.css'
+import Icon from '../components/Icon'
 
 export interface PreviewTarget {
   set_id: number | string
@@ -50,7 +51,7 @@ export function useSetPreview() {
             <ul>
               {question.options.map((option) => (
                 <li key={option.option_id} className={option.is_correct ? 'correct' : ''}>
-                  {option.option_text}{option.is_correct ? ' ✓' : ''}
+                  {option.option_text}{option.is_correct && <> <Icon name="check" /></>}
                 </li>
               ))}
             </ul>

@@ -18,11 +18,12 @@ import { errorMessage } from '../api/http'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
 import type { QuestionBank } from '../types'
+import Icon from '../components/Icon'
 
 const MORE_MENU = [
-  { key: 'copy', label: 'Copy', icon: '📋' },
-  { key: 'merge', label: 'Merge', icon: '🔀' },
-  { key: 'share', label: 'Share', icon: '↗️' },
+  { key: 'copy', label: 'Copy', icon: 'content_copy' },
+  { key: 'merge', label: 'Merge', icon: 'merge' },
+  { key: 'share', label: 'Share', icon: 'share' },
 ] as const
 
 type MenuKey = (typeof MORE_MENU)[number]['key']
@@ -174,9 +175,9 @@ export default function Banks() {
   return (
     <Shell title="ชุดคำถามของฉัน">
       <div className="row-between" style={{ marginBottom: 20 }}>
-        <h2 className="h2" style={{ margin: 0 }}>📚 My Sets</h2>
+        <h2 className="h2" style={{ margin: 0 }}><Icon name="menu_book" /> My Sets</h2>
         <div className="row" style={{ gap: 8 }}>
-          {usesServerBanks() && <Button variant="light" onClick={() => setImporting(true)}>📥 นำเข้า Excel</Button>}
+          {usesServerBanks() && <Button variant="light" onClick={() => setImporting(true)}><Icon name="upload_file" /> นำเข้า Excel</Button>}
           <Button variant="cyan" onClick={() => navigate('/banks/new')}>
             + สร้างชุดคำถาม
           </Button>
@@ -185,7 +186,7 @@ export default function Banks() {
 
       {myBanks.length === 0 ? (
         <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
-          <div style={{ fontSize: 64, marginBottom: 12 }}>📭</div>
+          <div style={{ fontSize: 64, marginBottom: 12 }}><Icon name="inbox" /></div>
           <p className="muted">ยังไม่มีชุดคำถาม ลองสร้างชุดแรกของคุณ!</p>
         </div>
       ) : (
@@ -200,14 +201,14 @@ export default function Banks() {
                   aria-pressed={favoriteIds.includes(bank.id)}
                   onClick={() => setFavoriteIds(toggleFavoriteBank(bank.id, (message) => toast(message, 'error')))}
                 >
-                  {favoriteIds.includes(bank.id) ? '♥' : '♡'}
+                  <Icon name={favoriteIds.includes(bank.id) ? 'heart_check' : 'favorite'} />
                 </button>
               </div>
               <div className="set-card-info">
                 <div className="set-card-title">{bank.title}</div>
                 <div className="set-card-plays">{bank.plays.toLocaleString()} Plays</div>
                 <div className="set-card-edited">{timeAgo(bank.editedAt)}</div>
-                {bank.blocked && <div className="set-card-blocked">✕ ถูกแอดมินถอด ใช้เล่นไม่ได้</div>}
+                {bank.blocked && <div className="set-card-blocked"><Icon name="close" /> ถูกแอดมินถอด ใช้เล่นไม่ได้</div>}
               </div>
               <div className="set-card-actions">
                 <button
@@ -215,14 +216,14 @@ export default function Banks() {
                   onClick={() => navigate(`/banks/${bank.id}`)}
                   title="แก้ไข"
                 >
-                  ✏️
+                  <Icon name="edit" />
                 </button>
                 <button
                   className="set-action-btn"
                   onClick={() => setDialog({ type: 'delete', bank })}
                   title="ลบ"
                 >
-                  🗑️
+                  <Icon name="delete" />
                 </button>
                 <div className="set-action-more" ref={openMenuId === bank.id ? menuRef : undefined}>
                   <button
@@ -241,7 +242,7 @@ export default function Banks() {
                           className="set-more-item"
                           onClick={() => handleMenuAction(item.key, bank)}
                         >
-                          <span className="set-more-icon">{item.icon}</span>
+                          <span className="set-more-icon"><Icon name={item.icon} /></span>
                           {item.label}
                         </button>
                       ))}
@@ -255,7 +256,7 @@ export default function Banks() {
                   onClick={() => navigate(`/assign/${bank.id}`)}
                   disabled={bank.blocked}
                 >
-                  <span style={{ marginRight: 6 }}>📄</span>Assign
+                  <span style={{ marginRight: 6 }}><Icon name="assignment" /></span>Assign
                 </button>
                 {usesServerBanks() && (
                   <button
@@ -263,7 +264,7 @@ export default function Banks() {
                     onClick={() => navigate('/host', { state: { bankId: bank.id } })}
                     disabled={bank.blocked}
                   >
-                    <span style={{ marginRight: 6 }}>▶</span>Host
+                    <span style={{ marginRight: 6 }}><Icon name="play_arrow" /></span>Host
                   </button>
                 )}
               </div>
@@ -288,13 +289,13 @@ export default function Banks() {
               <>
                 <div className="row-between">
                   <h2>แชร์ชุดคำถาม</h2>
-                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}><Icon name="close" /></button>
                 </div>
                 <p className="muted">{dialog.bank.title}</p>
                 <div className="set-share-link">
                   <input readOnly value={shareLink(dialog.bank)} onFocus={(e) => e.target.select()} />
                   <Button variant="cyan" size="sm" onClick={() => copyShareLink(dialog.bank)}>
-                    📋 คัดลอก
+                    <Icon name="content_copy" /> คัดลอก
                   </Button>
                 </div>
               </>
@@ -304,7 +305,7 @@ export default function Banks() {
               <>
                 <div className="row-between">
                   <h2>รวมชุดคำถาม</h2>
-                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}><Icon name="close" /></button>
                 </div>
                 <p className="muted">
                   รวม "{dialog.bank.title}" ({dialog.bank.questions.length} ข้อ) กับชุดคำถามที่เลือก
@@ -346,14 +347,14 @@ export default function Banks() {
               <>
                 <div className="row-between">
                   <h2>ยืนยันการลบ</h2>
-                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}>✕</button>
+                  <button type="button" aria-label="ปิด" onClick={() => setDialog(null)}><Icon name="close" /></button>
                 </div>
                 <p className="muted">
                   ต้องการลบ "{dialog.bank.title}" ใช่หรือไม่? การลบไม่สามารถย้อนกลับได้
                 </p>
                 <div className="set-dialog-actions">
                   <Button variant="light" block onClick={() => setDialog(null)}>ยกเลิก</Button>
-                  <Button variant="pink" block onClick={confirmDelete}>🗑️ ลบ</Button>
+                  <Button variant="pink" block onClick={confirmDelete}><Icon name="delete" /> ลบ</Button>
                 </div>
               </>
             )}

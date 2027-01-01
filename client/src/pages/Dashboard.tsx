@@ -8,22 +8,23 @@ import PublicLibrary from '../library/PublicLibrary'
 import type { QuestionBank } from '../types'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
+import Icon from '../components/Icon'
 
 function BankCard({ bank, onClick, favorite, onToggleFavorite }: { bank: QuestionBank; onClick: () => void; favorite: boolean; onToggleFavorite: () => void }) {
   return (
     <div className="blooket-card" onClick={onClick}>
       <div className="card-cover" style={{ backgroundImage: bank.cover }}>
-        {bank.verified && <span className="card-verified-badge">✓ Verified</span>}
-        <span className="card-q-count">{bank.questions.length} ❓</span>
+        {bank.verified && <span className="card-verified-badge"><Icon name="check" /> Verified</span>}
+        <span className="card-q-count">{bank.questions.length} <Icon name="help" /></span>
         <button className={`favorite-heart ${favorite ? 'is-favorite' : ''}`} aria-label={favorite ? `Remove ${bank.title} from favorites` : `Add ${bank.title} to favorites`} aria-pressed={favorite} onClick={(event) => { event.stopPropagation(); onToggleFavorite() }}>
-          {favorite ? '♥' : '♡'}
+          <Icon name={favorite ? 'heart_check' : 'favorite'} />
         </button>
       </div>
       <div className="card-body">
         <div className="card-title">{bank.title}</div>
         <div className="card-author-row">
-          <span>👤 {bank.author}</span>
-          <span>▶ {bank.plays.toLocaleString()}</span>
+          <span><Icon name="person" /> {bank.author}</span>
+          <span><Icon name="play_arrow" /> {bank.plays.toLocaleString()}</span>
         </div>
       </div>
     </div>
@@ -45,13 +46,13 @@ export function Discover() {
   )
 
   return (
-    <Shell title={`สวัสดี, ${user?.name} 👋`}>
+    <Shell title={<>สวัสดี, {user?.name} <Icon name="waving_hand" /></>}>
       <div className="row" style={{ gap: 16, marginBottom: 24 }}>
         <Button variant="cyan" onClick={() => navigate('/banks')}>
-          📚 ชุดคำถามของฉัน
+          <Icon name="menu_book" /> ชุดคำถามของฉัน
         </Button>
         <Button variant="teacher" onClick={() => navigate('/host')}>
-          🎮 สร้างห้องเล่น
+          <Icon name="sports_esports" /> สร้างห้องเล่น
         </Button>
       </div>
 
@@ -62,10 +63,10 @@ export function Discover() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <button className="discover-search-btn">🔍</button>
+        <button className="discover-search-btn"><Icon name="search" /></button>
       </div>
 
-      <h2 className="h2">{usesServerBanks() ? '📚 ชุดคำถามของฉัน' : '📚 แนะนำชุดคำถาม'}</h2>
+      <h2 className="h2"><Icon name="menu_book" /> {usesServerBanks() ? 'ชุดคำถามของฉัน' : 'แนะนำชุดคำถาม'}</h2>
       <div className="discover-grid">
         {filtered.map((bank) => (
           <BankCard

@@ -7,6 +7,7 @@ import { getHomeworkByJoinCode, addSubmission } from '../utils/homework'
 import { getQuestionBanks } from '../utils/questionBanks'
 import type { QuestionResult } from '../types'
 import { addGameHistory } from '../utils/history'
+import Icon from '../components/Icon'
 
 export default function HomeworkPlay() {
   const { joinCode } = useParams()
@@ -26,7 +27,7 @@ export default function HomeworkPlay() {
     return (
       <Shell title="Join Homework">
         <div className="panel" style={{ textAlign: 'center', padding: 60, maxWidth: 480, margin: '40px auto' }}>
-          <div style={{ fontSize: 56, marginBottom: 12 }}>🔍</div>
+          <div style={{ fontSize: 56, marginBottom: 12 }}><Icon name="search" /></div>
           <h2 className="h2">ไม่พบการบ้าน</h2>
           <p className="muted">โค้ดเข้าร่วมไม่ถูกต้อง หรือการบ้านถูกลบแล้ว</p>
           <Button variant="primary" onClick={() => navigate('/')} style={{ marginTop: 16 }}>กลับหน้าแรก</Button>
@@ -109,7 +110,7 @@ export default function HomeworkPlay() {
       players: [{
         id: playerId,
         name: playerName,
-        avatar: '🙂',
+        avatar: '',
         score: correctCount,
         correctAnswers: correctCount,
         totalAnswered: finalResults.length,
@@ -141,12 +142,12 @@ export default function HomeworkPlay() {
     return (
       <Shell title="Join Homework">
         <div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <div style={{ fontSize: 56, marginBottom: 8 }}>📝</div>
+          <div style={{ fontSize: 56, marginBottom: 8 }}><Icon name="edit_note" /></div>
           <h1 className="h1" style={{ marginBottom: 4 }}>{hw.title}</h1>
           <p className="muted" style={{ marginBottom: 16 }}>{bank.title}</p>
           {isExpired ? (
             <div style={{ padding: 16, background: '#ffeaea', borderRadius: 12, color: '#c0392b', fontWeight: 800 }}>
-              ⏰ การบ้านนี้ครบกำหนดแล้ว
+              <Icon name="alarm" /> การบ้านนี้ครบกำหนดแล้ว
             </div>
           ) : (
             <>
@@ -175,7 +176,7 @@ export default function HomeworkPlay() {
     return (
       <Shell title="เสร็จสิ้น">
         <div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <div style={{ fontSize: 64, marginBottom: 8 }}>{pct >= 70 ? '🎉' : pct >= 50 ? '👍' : '💪'}</div>
+          <div style={{ fontSize: 64, marginBottom: 8 }}><Icon name={pct >= 70 ? 'celebration' : pct >= 50 ? 'thumb_up' : 'fitness_center'} /></div>
           <h1 className="h1">เสร็จสิ้น!</h1>
           <div style={{ fontSize: 48, fontWeight: 900, color: 'var(--cyan)', margin: '12px 0' }}>{correct}/{total}</div>
           <p className="muted">คำตอบถูกต้อง {pct}%</p>
@@ -194,8 +195,8 @@ export default function HomeworkPlay() {
           <span className="h3" style={{ margin: 0 }}>ข้อ {currentQ + 1} / {bank.questions.length}</span>
           <span className="h3" style={{ margin: 0, color: 'var(--cyan)' }}>
             {hw.goalType === 'correct'
-              ? `✅ ${results.filter((result) => result.correct).length}/${hw.goalValue}`
-              : `📝 ${results.length}/${hw.goalValue}`}
+              ? <><Icon name="check_circle" /> {results.filter((result) => result.correct).length}/{hw.goalValue}</>
+              : <><Icon name="edit_note" /> {results.length}/{hw.goalValue}</>}
           </span>
         </div>
         <div className="panel">

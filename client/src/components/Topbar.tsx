@@ -1,7 +1,10 @@
+import type { ReactNode } from 'react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { STUDENT_ITEMS, TEACHER_ITEMS } from './Sidebar'
+import Icon from './Icon'
+import { profileSrc } from '../live/avatars'
 
 interface SearchItem {
   path: string
@@ -10,17 +13,17 @@ interface SearchItem {
 }
 
 const STUDENT_SEARCH_ITEMS: SearchItem[] = [
-  { path: '/join', label: 'Join', icon: '▶' },
-  { path: '/history', label: 'History', icon: '↺' },
-  { path: '/assignments', label: 'Homework', icon: '📄' },
-  { path: '/settings', label: 'Settings', icon: '⚙' },
-  { path: '/profile', label: 'Profile', icon: '👤' },
+  { path: '/join', label: 'Join', icon: 'login' },
+  { path: '/history', label: 'History', icon: 'history' },
+  { path: '/assignments', label: 'Homework', icon: 'assignment' },
+  { path: '/settings', label: 'Settings', icon: 'settings' },
+  { path: '/profile', label: 'Profile', icon: 'person' },
 ]
 
 const TEACHER_SEARCH_ITEMS: SearchItem[] = [
-  { path: '/banks/new', label: 'Set Creator', icon: '✏️' },
-  { path: '/settings', label: 'Settings', icon: '⚙' },
-  { path: '/profile', label: 'Profile', icon: '👤' },
+  { path: '/banks/new', label: 'Set Creator', icon: 'edit_square' },
+  { path: '/settings', label: 'Settings', icon: 'settings' },
+  { path: '/profile', label: 'Profile', icon: 'person' },
 ]
 
 const SEARCH_TERMS: Record<string, string> = {
@@ -37,7 +40,7 @@ const SEARCH_TERMS: Record<string, string> = {
 }
 
 interface TopbarProps {
-  title: string
+  title: ReactNode
 }
 
 export default function Topbar({ title }: TopbarProps) {
@@ -78,7 +81,7 @@ export default function Topbar({ title }: TopbarProps) {
           }}
         >
           <div className="search-bar">
-            <span aria-hidden="true">🔍</span>
+            <span aria-hidden="true"><Icon name="search" /></span>
             <input
               aria-label="Search navigation"
               aria-autocomplete="list"
@@ -108,7 +111,7 @@ export default function Topbar({ title }: TopbarProps) {
                   aria-selected="false"
                   onClick={() => openResult(item)}
                 >
-                  <span aria-hidden="true">{item.icon}</span>
+                  <span aria-hidden="true"><Icon name={item.icon} /></span>
                   <span>{item.label}</span>
                 </button>
               )) : (
@@ -118,7 +121,7 @@ export default function Topbar({ title }: TopbarProps) {
           )}
         </div>
         <button type="button" className="topbar-profile" onClick={() => navigate('/profile')} title="โปรไฟล์">
-          <span aria-hidden="true">{isStudent ? '🧑‍🎓' : '👩‍🏫'}</span>
+          {user && <img src={profileSrc(user.id)} alt="" />}
           <strong>{user?.name}</strong>
         </button>
       </div>

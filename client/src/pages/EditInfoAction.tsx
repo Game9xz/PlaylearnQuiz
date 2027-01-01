@@ -3,35 +3,36 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { useAuth } from '../context/AuthContext'
+import Icon from '../components/Icon'
 
 const ACTIONS = {
   'change-name': {
     title: 'Change Name',
-    icon: '✏️',
+    icon: 'edit',
     sideTitle: 'Make it yours',
     sideText: 'Choose a name your classmates will recognize.',
   },
   'switch-layout': {
     title: 'Switch Dashboard Layout',
-    icon: '🔄',
+    icon: 'refresh',
     sideTitle: 'A better fit for you',
     sideText: 'Your dashboard and tools will match your selected role.',
   },
   'request-password-reset': {
     title: 'Request Password Reset',
-    icon: '🔐',
+    icon: 'lock_open',
     sideTitle: 'Keep your account safe',
     sideText: 'Update your PIN securely while you are signed in.',
   },
   'change-email': {
     title: 'Change Email',
-    icon: '✉️',
+    icon: 'mail',
     sideTitle: 'Stay connected',
     sideText: 'Use an email address you can access.',
   },
   'delete-account': {
     title: 'Permanently Delete Account',
-    icon: '⚠️',
+    icon: 'warning',
     sideTitle: 'Are you sure?',
     sideText: 'This removes your account from this device.',
   },
@@ -136,9 +137,9 @@ export default function EditInfoAction() {
         </button>
         <div className="account-action-form-wrap">
           <button className="account-action-back" type="button" onClick={() => navigate('/settings')}>
-            ← Back to Settings
+            <Icon name="arrow_back" /> Back to Settings
           </button>
-          <div className="account-action-icon" aria-hidden="true">{page.icon}</div>
+          <div className="account-action-icon" aria-hidden="true"><Icon name={page.icon} /></div>
           <h1>{page.title}</h1>
           {actionId === 'change-name' && (
             <form className="account-action-form" onSubmit={submitNewName}>
@@ -260,7 +261,7 @@ export default function EditInfoAction() {
       <aside className="account-action-art" aria-label={page.sideTitle}>
         <div className="account-action-mascot" aria-hidden="true">
           <span>🦊</span>
-          <span>✨</span>
+          <span><Icon name="auto_awesome" /></span>
         </div>
         <h2>{page.sideTitle}</h2>
         <p>{page.sideText}</p>

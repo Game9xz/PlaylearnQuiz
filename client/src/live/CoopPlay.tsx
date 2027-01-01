@@ -8,6 +8,7 @@ import QuestionPage from './QuestionPage'
 import { bossSceneState, type Boss } from './boss'
 import { formatClock } from './clock'
 import { REVEAL_MS } from './reveal'
+import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
@@ -161,11 +162,13 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
     })
   }
 
-  const status = [
-    combo > 1 ? `🔥 x${combo}` : '',
-    `⚔️ ${damage}`,
-    clock ? `⌛ ${formatClock(gameLeft)}` : '',
-  ].filter(Boolean).join(' · ')
+  const status = (
+    <>
+      {combo > 1 && <><Icon name="local_fire_department" /> x{combo} · </>}
+      <Icon name="swords" /> {damage}
+      {clock && <> · <Icon name="hourglass_bottom" /> {formatClock(gameLeft)}</>}
+    </>
+  )
 
   // ตอนมีคำถามแสดงหน้าตอบเต็มหน้า ตอบเสร็จจึงสลับไปฉากเกม
   if (view.name === 'question') {
@@ -174,7 +177,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
         question={view.question}
         timeLeft={viewLeft}
         status={status}
-        chips={boss ? [`🐉 บอส ${boss.hp.toLocaleString()} / ${boss.max_hp.toLocaleString()}`] : []}
+        chips={boss ? [<><Icon name="skull" /> บอส {boss.hp.toLocaleString()} / {boss.max_hp.toLocaleString()}</>] : []}
         selected={selected}
         correct={correct}
         feedback={feedback}
@@ -194,8 +197,8 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
       {view.name === 'loading' && (
         <div className="clear-layer">
           <div className="clear-card">
-            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
-            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</span>
+            {!started && <span className="clear-count"><Icon name="hourglass_empty" /> รอครูเริ่มเกม</span>}
           </div>
         </div>
       )}
@@ -203,7 +206,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
         <div className="clear-layer">
           <div className="clear-card">
             <span className="clear-title">ตอบผิด คอมโบขาด</span>
-            <span className="clear-count">⏳ รออีก {viewLeft} วินาที</span>
+            <span className="clear-count"><Icon name="hourglass_empty" /> รออีก {viewLeft} วินาที</span>
           </div>
         </div>
       )}

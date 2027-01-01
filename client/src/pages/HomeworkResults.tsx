@@ -7,6 +7,7 @@ import { confirmDanger, useToast } from '../components/Toast'
 import { getHomeworkById, deleteHomework } from '../utils/homework'
 import { getQuestionBanks } from '../utils/questionBanks'
 import type { Homework } from '../types'
+import Icon from '../components/Icon'
 
 function formatDateTime(ts: number): string {
   const d = new Date(ts)
@@ -111,7 +112,7 @@ export default function HomeworkResults() {
     return (
       <Shell title="Homework">
         <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
-          <div style={{ fontSize: 48 }}>⏳</div>
+          <div style={{ fontSize: 48 }}><Icon name="hourglass_empty" /></div>
         </div>
       </Shell>
     )
@@ -153,7 +154,7 @@ export default function HomeworkResults() {
                 display: 'grid', placeItems: 'center', fontSize: 26,
               }}
             >
-              📄
+              <Icon name="description" />
             </div>
             <div>
               <h1 className="h1" style={{ margin: 0 }}>{hw.title}</h1>
@@ -163,7 +164,7 @@ export default function HomeworkResults() {
                   onClick={(e) => { e.preventDefault(); navigate(`/banks/${hw.bankId}`) }}
                   style={{ color: 'var(--cyan)', textDecoration: 'none', fontWeight: 700 }}
                 >
-                  📝 View Question Set ({hw.bankTitle})
+                  <Icon name="edit_note" /> View Question Set ({hw.bankTitle})
                 </a>
               </div>
             </div>
@@ -174,7 +175,7 @@ export default function HomeworkResults() {
         <div className="panel" style={{ marginBottom: 16 }}>
           <div className="row-between" onClick={() => setShareOpen((v) => !v)} style={{ cursor: 'pointer' }}>
             <span className="h3" style={{ margin: 0 }}>Share Homework</span>
-            <span style={{ fontSize: 20, transform: shareOpen ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}>⌄</span>
+            <span style={{ fontSize: 20, transform: shareOpen ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }}><Icon name="expand_more" /></span>
           </div>
           {shareOpen && (
             <div style={{ marginTop: 16, textAlign: 'center' }}>
@@ -186,7 +187,7 @@ export default function HomeworkResults() {
                 />
               ) : (
                 <div style={{ width: 200, height: 200, background: '#eee', display: 'grid', placeItems: 'center', borderRadius: 12, margin: '0 auto' }}>
-                  ⏳
+                  <Icon name="hourglass_empty" />
                 </div>
               )}
               <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
@@ -204,9 +205,9 @@ export default function HomeworkResults() {
                     color: '#555', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                   }}
                 >
-                  🔗 {shareLink}
+                  <Icon name="link" /> {shareLink}
                 </a>
-                <Button size="sm" variant="secondary" onClick={copyLink}>📋 Copy link</Button>
+                <Button size="sm" variant="secondary" onClick={copyLink}><Icon name="content_copy" /> Copy link</Button>
               </div>
               <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>
                 โหมดนี้บันทึกข้อมูลในเบราว์เซอร์นี้เท่านั้น ลิงก์/ผลลัพธ์ยังไม่ซิงก์ข้ามอุปกรณ์
@@ -236,35 +237,35 @@ export default function HomeworkResults() {
           {/* Stat cards */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="panel stat-card">
-              <div className="stat-icon" style={{ background: '#ffe9c2' }}>📅</div>
+              <div className="stat-icon" style={{ background: '#ffe9c2' }}><Icon name="calendar_month" /></div>
               <div>
                 <div className="stat-label">Due Date</div>
                 <div className="stat-value">{formatDateTime(hw.dueDate)}</div>
               </div>
             </div>
             <div className="panel stat-card">
-              <div className="stat-icon" style={{ background: '#d4f5e0' }}>✅</div>
+              <div className="stat-icon" style={{ background: '#d4f5e0' }}><Icon name="check_circle" /></div>
               <div>
                 <div className="stat-label">Total Correct</div>
                 <div className="stat-value">{totalCorrect}</div>
               </div>
             </div>
             <div className="panel stat-card">
-              <div className="stat-icon" style={{ background: '#ffd6d6' }}>❌</div>
+              <div className="stat-icon" style={{ background: '#ffd6d6' }}><Icon name="cancel" /></div>
               <div>
                 <div className="stat-label">Total Incorrect</div>
                 <div className="stat-value">{totalIncorrect}</div>
               </div>
             </div>
             <div className="panel stat-card">
-              <div className="stat-icon" style={{ background: '#e2d6ff' }}>👥</div>
+              <div className="stat-icon" style={{ background: '#e2d6ff' }}><Icon name="group" /></div>
               <div>
                 <div className="stat-label">Total Students</div>
                 <div className="stat-value">{totalStudents}</div>
               </div>
             </div>
             <div className="panel stat-card" style={{ gridColumn: '1 / -1' }}>
-              <div className="stat-icon" style={{ background: '#d6eeff' }}>❓</div>
+              <div className="stat-icon" style={{ background: '#d6eeff' }}><Icon name="help" /></div>
               <div>
                 <div className="stat-label">Total Answers</div>
                 <div className="stat-value">{totalAnswers}</div>
@@ -275,16 +276,16 @@ export default function HomeworkResults() {
 
         {/* Action buttons */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 24 }}>
-          <Button variant="secondary" onClick={refresh}>🔄 Update</Button>
-          <Button variant="danger" onClick={handleDelete}>🗑️ Delete</Button>
-          <Button variant="secondary" onClick={downloadCSV}>⬇️ Download</Button>
+          <Button variant="secondary" onClick={refresh}><Icon name="refresh" /> Update</Button>
+          <Button variant="danger" onClick={handleDelete}><Icon name="delete" /> Delete</Button>
+          <Button variant="secondary" onClick={downloadCSV}><Icon name="download" /> Download</Button>
         </div>
 
         {/* Leaderboard */}
         <div className="panel" style={{ marginBottom: 16 }}>
           <div className="row-between" style={{ marginBottom: 12 }}>
-            <h2 className="h2" style={{ margin: 0 }}>🏆 Leaderboard</h2>
-            <Button size="sm" variant="primary" onClick={refresh}>🔄 Refresh</Button>
+            <h2 className="h2" style={{ margin: 0 }}><Icon name="trophy" /> Leaderboard</h2>
+            <Button size="sm" variant="primary" onClick={refresh}><Icon name="refresh" /> Refresh</Button>
           </div>
           {hw.submissions.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '32px 0', color: '#aaa' }}>No data found</div>
@@ -313,7 +314,7 @@ export default function HomeworkResults() {
                           </td>
                           <td>{acc}%</td>
                           <td>{formatDuration(s.timePlayed)}</td>
-                          <td>{s.completedAt ? '✅ Completed' : '⏳ In Progress'}</td>
+                          <td>{s.completedAt ? <><Icon name="check_circle" /> Completed</> : <><Icon name="hourglass_empty" /> In Progress</>}</td>
                         </tr>
                       )
                     })}
@@ -325,7 +326,7 @@ export default function HomeworkResults() {
 
         {/* Questions */}
         <div className="panel">
-          <h2 className="h2" style={{ marginTop: 0 }}>❓ Questions</h2>
+          <h2 className="h2" style={{ marginTop: 0 }}><Icon name="help" /> Questions</h2>
           {questionStats.map((q) => {
             const qPct = q.total > 0 ? Math.round((q.correct / q.total) * 100) : 0
             const qCirc = 2 * Math.PI * 26

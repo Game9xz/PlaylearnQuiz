@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import { errorMessage } from '../api/http'
 import type { Role } from '../types'
+import Icon from '../components/Icon'
 
 type BirthDateParts = { day: string; month: string; year: string }
 
@@ -103,7 +104,7 @@ export default function Signup() {
         school: isTeacher ? school.trim() || undefined : undefined,
         studentId: isTeacher ? undefined : studentId.trim() || undefined,
       })
-      toast('สมัครสำเร็จ! ได้รับ 50 🪙')
+      toast('สมัครสำเร็จ!')
       navigate('/dashboard', { replace: true })
     } catch (error) {
       toast(errorMessage(error))
@@ -139,7 +140,7 @@ export default function Signup() {
               color: '#fff',
             }}
           >
-            <div style={{ fontSize: 64, marginBottom: 8 }}>{isTeacher ? '👩‍🏫' : '🧑‍🎓'}</div>
+            <div style={{ fontSize: 64, marginBottom: 8 }}><Icon name={isTeacher ? 'co_present' : 'school'} /></div>
             <h1 className="h1" style={{ color: '#fff', margin: 0, fontSize: 28 }}>
               สมัครสมาชิก {isTeacher ? 'คุณครู/อาจารย์' : 'นักเรียน/นิสิต'}
             </h1>
@@ -262,7 +263,7 @@ export default function Signup() {
               disabled={busy}
               style={{ background: accent.btn }}
             >
-              {step < 3 ? 'ต่อไป →' : '✅ ยืนยันสมัคร'}
+              {step < 3 ? <>ต่อไป <Icon name="arrow_forward" /></> : <><Icon name="check_circle" /> ยืนยันสมัคร</>}
             </Button>
             <Button
               variant="light"
@@ -270,7 +271,7 @@ export default function Signup() {
               className="mt"
               onClick={() => (step === 1 ? navigate('/role-select') : setStep(step - 1))}
             >
-              {step === 1 ? '← ย้อนกลับเลือกบทบาท' : '← ย้อนกลับ'}
+              <Icon name="arrow_back" /> {step === 1 ? 'ย้อนกลับเลือกบทบาท' : 'ย้อนกลับ'}
             </Button>
           </div>
         </div>

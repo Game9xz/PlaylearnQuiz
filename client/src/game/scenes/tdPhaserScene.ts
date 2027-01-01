@@ -270,7 +270,7 @@ class TdScene extends Phaser.Scene {
         // ตัวที่จะหลุดเป็นมอนเกราะ ให้เห็นตั้งแต่แรกว่าป้อมยิงไม่เข้า
         if (leaker) {
           monster.setScale(monster.scaleX * ARMOR_SCALE, monster.scaleY * ARMOR_SCALE)
-          const shield = this.add.text(PATH[0].x, PATH[0].y, '🛡️', { fontSize: '22px' })
+          const shield = this.add.text(PATH[0].x, PATH[0].y, 'shield', { fontFamily: 'Material Symbols Rounded', fontSize: '24px', color: '#ffffff', stroke: '#1f2937', strokeThickness: 3 })
           shield.setOrigin(0.5)
           shield.setDepth(9)
           monster.setData('shield', shield)

@@ -6,8 +6,9 @@ import { deleteUser, getTeacher, listTeachers, setTeacherStatus, type Teacher, t
 import {
   confirmAction, Dialog, formatDate, LoadState, PAGE_SIZE, Pager, useLoad, useSearchPage,
 } from './shared'
+import Icon from '../components/Icon'
 
-const ROLE_LABELS = { teacher: '👩‍🏫 ครู', student: '🧑‍🎓 นักเรียน' }
+const ROLE_LABELS = { teacher: <><Icon name="co_present" /> ครู</>, student: <><Icon name="school" /> นักเรียน</> }
 
 export default function Teachers() {
   const { toast } = useToast()
@@ -84,7 +85,7 @@ export default function Teachers() {
                     <td>{teacher.email}</td>
                     <td><span className="admin-badge">{ROLE_LABELS[teacher.role]}</span></td>
                     <td>{formatDate(teacher.created_at)}</td>
-                    <td><span className={`admin-badge ${teacher.is_active ? 'good' : 'bad'}`}>{teacher.is_active ? '✓ ใช้งาน' : '✕ ถูกระงับ'}</span></td>
+                    <td><span className={`admin-badge ${teacher.is_active ? 'good' : 'bad'}`}>{teacher.is_active ? <><Icon name="check" /> ใช้งาน</> : <><Icon name="close" /> ถูกระงับ</>}</span></td>
                     <td className="admin-actions">
                       <Button variant="light" size="sm" onClick={() => open(teacher)}>ดู</Button>
                       <Button variant={teacher.is_active ? 'danger' : 'green'} size="sm" onClick={() => askStatus(teacher)}>

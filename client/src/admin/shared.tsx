@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import Swal from 'sweetalert2'
 import Button from '../components/Button'
 import { errorMessage } from '../api/http'
+import Icon from '../components/Icon'
 
 export const PAGE_SIZE = 20
 
@@ -66,9 +67,9 @@ export function Pager({ page, total, size = PAGE_SIZE, onChange }: { page: numbe
   const pages = Math.max(1, Math.ceil(total / size))
   return (
     <div className="admin-pager">
-      <Button variant="light" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>← ก่อนหน้า</Button>
+      <Button variant="light" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}><Icon name="arrow_back" /> ก่อนหน้า</Button>
       <span className="muted">หน้า {page} / {pages} · ทั้งหมด {total} รายการ</span>
-      <Button variant="light" size="sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>ถัดไป →</Button>
+      <Button variant="light" size="sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>ถัดไป <Icon name="arrow_forward" /></Button>
     </div>
   )
 }
@@ -85,7 +86,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
       <section className="admin-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="admin-dialog-head">
           <h2 className="h2">{title}</h2>
-          <button type="button" aria-label="ปิด" onClick={onClose}>✕</button>
+          <button type="button" aria-label="ปิด" onClick={onClose}><Icon name="close" /></button>
         </div>
         {children}
       </section>

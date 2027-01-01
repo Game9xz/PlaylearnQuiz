@@ -1,9 +1,10 @@
 import { useStageScale } from '../game/useStageScale'
 import RacingScene from '../game/scenes/RacingScene'
 import type { Racer } from '../game/types'
+import type { ReactNode } from 'react'
 
 /** สนามแข่งเปล่าๆ ไม่มีคำถาม (หน้าครู และผู้เล่นที่รอเริ่มหรือเข้าเส้นชัยแล้ว) */
-export default function RaceTrack({ racers, chips = [] }: { racers: Racer[]; chips?: string[] }) {
+export default function RaceTrack({ racers, chips = [] }: { racers: Racer[]; chips?: ReactNode[] }) {
   const { containerRef, scale } = useStageScale()
   return (
     <div className="game-stage" ref={containerRef}>
@@ -14,7 +15,7 @@ export default function RaceTrack({ racers, chips = [] }: { racers: Racer[]; chi
             <span className="game-hud-mode">Racing</span>
           </div>
           <div className="game-hud-chips">
-            {chips.map((chip) => <span key={chip} className="game-chip">{chip}</span>)}
+            {chips.map((chip, index) => <span key={index} className="game-chip">{chip}</span>)}
           </div>
         </div>
       </div>

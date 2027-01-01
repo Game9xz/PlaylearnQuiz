@@ -1,4 +1,5 @@
 import { api } from './http'
+import type { ReactNode } from 'react'
 
 export interface Option {
   option_key: 'A' | 'B' | 'C' | 'D'
@@ -33,7 +34,7 @@ export interface Standing {
   total_score: number
   rank: number
   /** ข้อความเสริมใต้ชื่อ */
-  note?: string
+  note?: ReactNode
   /** เฉพาะ tower defense */
   base_hp?: number
   damage_dealt?: number

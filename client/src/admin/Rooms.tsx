@@ -5,6 +5,7 @@ import { closeRoom, listRooms, type AdminRoom, type RoomStatus } from '../api/ad
 import {
   confirmAction, formatDate, LoadState, MODE_LABELS, PAGE_SIZE, Pager, useLoad, useSearchPage,
 } from './shared'
+import Icon from '../components/Icon'
 
 const STATUS_LABELS: Record<RoomStatus, string> = {
   waiting: 'รอผู้เล่น',
@@ -45,7 +46,7 @@ export default function Rooms() {
           {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <input type="search" aria-label="ค้นหาห้อง" placeholder="ค้นหารหัสห้องหรือชื่อ User" value={input} maxLength={100} onChange={(e) => setInput(e.target.value)} />
-        <Button variant="light" size="sm" onClick={reload}>↻ รีเฟรช</Button>
+        <Button variant="light" size="sm" onClick={reload}><Icon name="refresh" /> รีเฟรช</Button>
       </div>
       <LoadState data={data} error={error} />
       {data && (

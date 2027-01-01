@@ -3,6 +3,7 @@ import { useStageScale } from '../game/useStageScale'
 import ClassicScene from '../game/scenes/ClassicScene'
 import { assetUrl } from '../api/http'
 import type { LiveQuestion } from '../api/rooms'
+import Icon from '../components/Icon'
 
 /** นับถอยหลังจากเวลาที่เหลือ (มิลลิวินาที) ตอนเปิดข้อ ส่วนการตัดสินว่าทันเวลาอยู่ที่ server */
 export function useCountdown(durationMs: number, key: unknown): number {
@@ -24,8 +25,8 @@ interface Props {
   timeLeft: number
   score?: number
   /** ข้อความมุมขวาบนแทนคะแนน */
-  status?: string
-  chips?: string[]
+  status?: ReactNode
+  chips?: ReactNode[]
   selected?: string
   correct?: string
   /** ไม่ส่ง = ดูอย่างเดียว (หน้าครู) */
@@ -94,8 +95,8 @@ export default function LiveStage({
         <div className="game-hud">
           <div className="game-hud-bar">
             <span className="game-hud-mode">{modeName}</span>
-            <span className={`game-hud-timer${question && timeLeft <= 5 ? ' is-low' : ''}`}>{question ? `⏱ ${timeLeft}s` : ''}</span>
-            <span className="game-hud-score">{status ?? (score === undefined ? '' : `⭐ ${score}`)}</span>
+            <span className={`game-hud-timer${question && timeLeft <= 5 ? ' is-low' : ''}`}>{question ? <><Icon name="timer" /> {timeLeft}s</> : ''}</span>
+            <span className="game-hud-score">{status ?? (score === undefined ? '' : <><Icon name="star" /> {score}</>)}</span>
           </div>
           <div className="game-hud-progress">
             {question && <span style={{ width: `${(timeLeft / Math.max(1, question.time_limit)) * 100}%` }} />}
@@ -104,7 +105,7 @@ export default function LiveStage({
             {question?.question_order !== undefined && (
               <span className="game-chip">ข้อ {question.question_order}{totalQuestions ? `/${totalQuestions}` : ''}</span>
             )}
-            {chips.map((chip) => <span key={chip} className="game-chip">{chip}</span>)}
+            {chips.map((chip, index) => <span key={index} className="game-chip">{chip}</span>)}
           </div>
         </div>
 

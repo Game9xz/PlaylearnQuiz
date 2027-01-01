@@ -6,6 +6,7 @@ import { getSet, listSets, setSetBlocked, type AdminSet, type AdminSetDetail, ty
 import {
   confirmAction, Dialog, formatDate, LoadState, PAGE_SIZE, Pager, useLoad, useSearchPage,
 } from './shared'
+import Icon from '../components/Icon'
 
 export default function QuestionSets() {
   const { toast } = useToast()
@@ -65,7 +66,7 @@ export default function QuestionSets() {
                     <td>{formatDate(set.created_at)}</td>
                     <td>
                       <span className={`admin-badge ${set.is_blocked ? 'bad' : set.is_public ? 'good' : ''}`}>
-                        {set.is_blocked ? '✕ ถูกถอด' : set.is_public ? '✓ สาธารณะ' : 'ส่วนตัว'}
+                        {set.is_blocked ? <><Icon name="close" /> ถูกถอด</> : set.is_public ? <><Icon name="check" /> สาธารณะ</> : 'ส่วนตัว'}
                       </span>
                     </td>
                     <td className="admin-actions">
@@ -96,7 +97,7 @@ export default function QuestionSets() {
                 <ul>
                   {question.options.map((option) => (
                     <li key={option.option_key} className={option.is_correct ? 'correct' : ''}>
-                      {option.option_key}. {option.option_text}{option.is_correct ? ' ✓' : ''}
+                      {option.option_key}. {option.option_text}{option.is_correct && <> <Icon name="check" /></>}
                     </li>
                   ))}
                 </ul>

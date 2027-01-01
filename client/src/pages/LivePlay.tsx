@@ -16,6 +16,7 @@ import TdPlay from '../live/TdPlay'
 import BossOutcome from '../live/BossOutcome'
 import type { Boss } from '../live/boss'
 import { scoreUnit, towerNote } from '../live/units'
+import Icon from '../components/Icon'
 
 /** เก็บใน sessionStorage: refresh แล้วกลับเข้าเกมเดิมได้ และแต่ละแท็บเป็นผู้เล่นคนละคน */
 export const PLAYER_SESSION_KEY = 'playlearn_player_session'
@@ -169,7 +170,7 @@ export default function LivePlay() {
       <HostScreen
         student
         mode={mode}
-        center={<div className="hs-wait">⏳ รอครูเริ่มเกม</div>}
+        center={<div className="hs-wait"><Icon name="hourglass_empty" /> รอครูเริ่มเกม</div>}
         actions={<span className="hs-room">ห้อง {session.code}</span>}
       >
         {error ? (
@@ -185,7 +186,7 @@ export default function LivePlay() {
               avatar={players.find((p) => String(p.room_player_id) === String(session.roomPlayerId))?.avatar}
               onPick={(avatar) => socketRef.current?.emit('set-avatar', { avatar })}
             />
-            <div><span className="hs-pill">👥 ผู้เล่น {connected.length} คน</span></div>
+            <div><span className="hs-pill"><Icon name="group" /> ผู้เล่น {connected.length} คน</span></div>
             <LobbyPlayers players={connected} meId={session.roomPlayerId} />
           </>
         )}
@@ -226,7 +227,7 @@ export default function LivePlay() {
             <QuestionPage
               question={current.question}
               timeLeft={ended ? 0 : timeLeft}
-              status={`⭐ ${score}`}
+              status={<><Icon name="star" /> {score}</>}
               chips={[
                 `ข้อ ${current.question.question_order}`,
                 ...(!ended && alreadyAnswered ? ['ตอบข้อนี้ไปแล้ว'] : []),
@@ -240,8 +241,8 @@ export default function LivePlay() {
           ) : (
             !error && (
               <div className="panel" style={{ textAlign: 'center', padding: 48 }}>
-                <h2 className="h2">{joinCount > 0 ? 'เข้าห้องแล้ว 🎉' : 'กำลังเข้าห้อง...'}</h2>
-                <p className="muted">⏳ รอครูเปิดคำถาม</p>
+                <h2 className="h2">{joinCount > 0 ? <>เข้าห้องแล้ว <Icon name="celebration" /></> : 'กำลังเข้าห้อง...'}</h2>
+                <p className="muted"><Icon name="hourglass_empty" /> รอครูเปิดคำถาม</p>
               </div>
             )
           )}

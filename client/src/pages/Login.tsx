@@ -4,6 +4,7 @@ import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import { errorMessage } from '../api/http'
+import Icon from '../components/Icon'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -37,7 +38,7 @@ export default function Login() {
       </nav>
       <div style={{ flex: 1, padding: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="signup-card">
-          <div className="pill" style={{ marginBottom: 10 }}>🔐 เข้าสู่ระบบ</div>
+          <div className="pill" style={{ marginBottom: 10 }}><Icon name="lock_open" /> เข้าสู่ระบบ</div>
           <h1 className="h1">ยินดีต้อนรับกลับมา</h1>
           <p className="muted" style={{ marginBottom: 18 }}>คุณครูและนักเรียนใช้อีเมลและรหัสผ่าน</p>
 
@@ -60,7 +61,7 @@ export default function Login() {
             ยังไม่มีบัญชี? สมัครเลย
           </Button>
           <Button variant="light" block onClick={() => navigate('/')}>
-            ← กลับหน้าแรก
+            <Icon name="arrow_back" /> กลับหน้าแรก
           </Button>
         </div>
       </div>

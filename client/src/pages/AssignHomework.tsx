@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext'
 import { getQuestionBanks } from '../utils/questionBanks'
 import { createHomework } from '../utils/homework'
 import type { GoalType } from '../types'
+import Icon from '../components/Icon'
 
 function toDatetimeLocal(ts: number): string {
   const d = new Date(ts)
@@ -33,7 +34,7 @@ export default function AssignHomework() {
     return (
       <Shell title="Assign Homework">
         <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
-          <div style={{ fontSize: 48, marginBottom: 12 }}>❓</div>
+          <div style={{ fontSize: 48, marginBottom: 12 }}><Icon name="help" /></div>
           <p className="muted">{bank ? 'ชุดคำถามนี้ถูกแอดมินถอด ใช้สั่งการบ้านไม่ได้' : 'ไม่พบชุดคำถาม'}</p>
           <Button variant="primary" onClick={() => navigate('/banks')}>กลับไป My Sets</Button>
         </div>
@@ -90,7 +91,7 @@ export default function AssignHomework() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="h2" style={{ margin: 0 }}>{bank.title}</h2>
             <div className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-              ▶ {bank.plays.toLocaleString()} &nbsp; ★ 0 &nbsp; 👤 {bank.author}
+              <Icon name="play_arrow" /> {bank.plays.toLocaleString()} &nbsp; <Icon name="star" /> 0 &nbsp; <Icon name="person" /> {bank.author}
             </div>
             <div style={{ marginTop: 8 }}>
               <span className="chip">{bank.questions.length} Questions</span>

@@ -7,6 +7,7 @@ import LiveStage, { useCountdown } from './LiveStage'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { formatClock } from './clock'
+import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
 const FEEDBACK_MS = 1500
@@ -115,7 +116,7 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
     }
     const onStolen = (result: { by: string; amount: number; totalScore: number }) => {
       setGold(result.totalScore)
-      if (result.amount > 0) toast(`😱 ${result.by} ขโมยทองของคุณไป ${result.amount}`)
+      if (result.amount > 0) toast(`${result.by} ขโมยทองของคุณไป ${result.amount}`)
     }
     const onError = ({ message }: { message: string }) => {
       if (message === 'NO_ACTIVE_GAME') return
@@ -172,7 +173,7 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
     })
   }
 
-  const status = `💰 ${gold} ทอง${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`
+  const status = <><Icon name="paid" /> {gold} ทอง{clock && <> · <Icon name="hourglass_bottom" /> {formatClock(gameLeft)}</>}</>
 
   // ตอนมีคำถามแสดงหน้าตอบเต็มหน้า ตอบเสร็จจึงสลับไปฉากเกม
   if (view.name === 'question') {
@@ -206,15 +207,15 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
       {view.name === 'loading' && (
         <div className="clear-layer">
           <div className="clear-card">
-            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
-            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</span>
+            {!started && <span className="clear-count"><Icon name="hourglass_empty" /> รอครูเริ่มเกม</span>}
           </div>
         </div>
       )}
       {view.name === 'chest' && !picked && !feedback && (
         <div className="clear-layer">
           <div className="clear-card">
-            <span className="clear-title">ตอบถูก! เลือกหีบ 1 ใบ 🎁</span>
+            <span className="clear-title">ตอบถูก! เลือกหีบ 1 ใบ <Icon name="redeem" /></span>
           </div>
         </div>
       )}
@@ -222,7 +223,7 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
         <div className="placement-layer">
           <div className="placement-card">
             <div className="placement-head">
-              <h3 className="placement-title">🦊 เลือกคนที่จะขโมยทอง</h3>
+              <h3 className="placement-title"><Icon name="person_search" /> เลือกคนที่จะขโมยทอง</h3>
             </div>
             <div className="tower-shop">
               {view.targets.map((target) => (
@@ -234,7 +235,7 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
                   onClick={() => steal(target.room_player_id)}
                 >
                   <span className="tower-name">{target.player_name}</span>
-                  <span className="tower-cost">💰 {target.gold}</span>
+                  <span className="tower-cost"><Icon name="paid" /> {target.gold}</span>
                 </button>
               ))}
             </div>
