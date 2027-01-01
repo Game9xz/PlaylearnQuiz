@@ -1,12 +1,13 @@
 import express, { NextFunction, Response, Router } from "express";
 import { authenticateToken, AuthRequest } from "../middlewares/auth.middleware";
-import { setQuestionImage } from "../services/image.service";
+import { setQuestionImage, setSetCover } from "../services/image.service";
 import { removeImagesIfUnused, saveImage } from "../images/image.storage";
 
 // PUT    body = ตัวไฟล์รูปตรงๆ (Content-Type: image/jpeg | image/png | image/webp) ไม่เกิน 2 MB
 // DELETE เอารูปออก
+// ใช้ได้ทั้งรูปประกอบคำถาม และรูปหน้าปกของชุด (/:id/cover)
 const router = Router();
-const PATH = "/:id/questions/:questionId/image";
+const PATHS = ["/:id/cover", "/:id/questions/:questionId/image"];
 
 const validId = (value: unknown): value is string =>
   typeof value === "string" && /^[1-9]\d*$/.test(value);
@@ -14,7 +15,7 @@ const validId = (value: unknown): value is string =>
 async function change(req: AuthRequest, res: Response) {
   const { id, questionId } = req.params;
 
-  if (!validId(id) || !validId(questionId)) {
+  if (!validId(id) || (questionId !== undefined && !validId(questionId))) {
     return res.status(400).json({ message: "Invalid ID" });
   }
 
@@ -37,9 +38,15 @@ async function change(req: AuthRequest, res: Response) {
       }
     }
 
-    if (!(await setQuestionImage(id, questionId, userId, imageUrl))) {
+    const saved = validId(questionId)
+      ? await setQuestionImage(id, questionId, userId, imageUrl)
+      : await setSetCover(id, userId, imageUrl);
+
+    if (!saved) {
       await removeImagesIfUnused([imageUrl]);
-      return res.status(404).json({ message: "Question not found" });
+      return res.status(404).json({
+        message: questionId ? "Question not found" : "Question set not found",
+      });
     }
 
     return res.status(200).json({ image_url: imageUrl });
@@ -54,8 +61,8 @@ const readImage = express.raw({
   limit: "2mb",
 });
 
-router.put(PATH, authenticateToken, readImage, change);
-router.delete(PATH, authenticateToken, change);
+router.put(PATHS, authenticateToken, readImage, change);
+router.delete(PATHS, authenticateToken, change);
 
 router.use(
   (error: any, req: AuthRequest, res: Response, next: NextFunction) => {

@@ -40,6 +40,7 @@ export async function getAllQuestionSets(userId: string) {
             description,
             is_public,
             is_blocked,
+            cover_url,
             created_at,
             updated_at
          FROM question_sets
@@ -60,6 +61,7 @@ export async function getQuestionSetById(setId: string, userId: string) {
             description,
             is_public,
             is_blocked,
+            cover_url,
             created_at,
             updated_at
          FROM question_sets
@@ -122,7 +124,7 @@ export async function deleteQuestionSet(setId: string, userId: string) {
 
     // 1. Check ownership and lock the question set
     const questionSet = await client.query(
-      `SELECT set_id
+      `SELECT set_id, cover_url
              FROM question_sets
              WHERE set_id = $1
              AND user_id = $2
@@ -177,7 +179,10 @@ export async function deleteQuestionSet(setId: string, userId: string) {
     );
 
     await client.query("COMMIT");
-    await removeImagesIfUnused(deleted.rows.map((row) => row.image_url));
+    await removeImagesIfUnused([
+      questionSet.rows[0].cover_url,
+      ...deleted.rows.map((row) => row.image_url),
+    ]);
 
     return { status: "DELETED" };
   } catch (error) {
@@ -238,7 +243,7 @@ export async function copyQuestionSet(setId: string, userId: string) {
 
     // Lock ต้นฉบับ กันถูกลบหรือแก้ระหว่างคัดลอก
     const source = await client.query(
-      `SELECT s.title, s.description
+      `SELECT s.title, s.description, s.cover_url
        FROM question_sets s
        JOIN users u ON u.user_id = s.user_id
        WHERE s.set_id = $1
@@ -254,10 +259,10 @@ export async function copyQuestionSet(setId: string, userId: string) {
     }
 
     const created = await client.query(
-      `INSERT INTO question_sets (user_id, title, description, is_public)
-       VALUES ($1, $2, $3, FALSE)
-       RETURNING set_id, user_id, title, description, is_public, created_at, updated_at`,
-      [userId, source.rows[0].title, source.rows[0].description],
+      `INSERT INTO question_sets (user_id, title, description, is_public, cover_url)
+       VALUES ($1, $2, $3, FALSE, $4)
+       RETURNING set_id, user_id, title, description, is_public, cover_url, created_at, updated_at`,
+      [userId, source.rows[0].title, source.rows[0].description, source.rows[0].cover_url],
     );
     const copy = created.rows[0];
 
@@ -334,6 +339,7 @@ export async function getFavoriteSets(userId: string) {
        s.set_id,
        s.title,
        s.description,
+       s.cover_url,
        u.username AS owner_name,
        (s.user_id = $1) AS is_mine,
        (SELECT COUNT(*)::int FROM questions q WHERE q.set_id = s.set_id) AS question_count,

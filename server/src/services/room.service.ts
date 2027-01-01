@@ -269,7 +269,8 @@ export async function getRoomPlayers(roomCode: string, hostId: string) {
         room_id,
         player_name,
         connection_status,
-        joined_at
+        joined_at,
+        avatar
      FROM room_players
      WHERE room_id = $1
      ORDER BY joined_at ASC`,
@@ -537,7 +538,7 @@ export async function kickPlayer(
     }
 
     const players = await client.query(
-      `SELECT room_player_id, player_name, connection_status
+      `SELECT room_player_id, player_name, connection_status, avatar
        FROM room_players
        WHERE room_id = $1
        ORDER BY joined_at ASC`,

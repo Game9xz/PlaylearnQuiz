@@ -49,6 +49,8 @@ export async function removeImagesIfUnused(urls: (string | null)[]) {
         `SELECT 1 FROM questions WHERE image_url = $1
          UNION ALL
          SELECT 1 FROM session_questions WHERE image_url = $1
+         UNION ALL
+         SELECT 1 FROM question_sets WHERE cover_url = $1
          LIMIT 1`,
         [url],
       );
