@@ -4846,14 +4846,6 @@ a {
 .scene-sprite {
   filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .28));
 }
-.boss-hit {
-  animation: bossHit .4s ease;
-}
-@keyframes bossHit {
-  0% { filter: brightness(1); }
-  45% { filter: brightness(1.9) drop-shadow(0 0 20px #ff5252); }
-  100% { filter: brightness(1); }
-}
 
 /* Racing */
 .race-entry img {
@@ -4905,14 +4897,26 @@ a {
 }
 
 /* Co-op boss */
-.coop-bullet {
-  animation: coopBulletFly .55s ease-in forwards;
-}
+.boss-fight { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* เฟรมละ 192x128 เท้าอยู่ที่ 86% ของความสูงเฟรม */
+.golem { position: absolute; left: 15%; bottom: 2%; width: 70%; aspect-ratio: 3 / 2; background-repeat: no-repeat; image-rendering: pixelated; filter: drop-shadow(0 8px 8px rgba(0, 20, 50, .55)); }
+.golem.is-walking-in { animation: golemWalkIn 2s linear backwards; }
+@keyframes golemWalkIn { from { translate: 75% 0; } }
+.coop-bullet { position: absolute; left: 2%; width: 5%; height: auto; animation: coopBulletFly .55s ease-in forwards; }
 @keyframes coopBulletFly {
-  0% { transform: translateX(0); opacity: 1; }
   85% { opacity: 1; }
-  100% { transform: translateX(640px); opacity: 0; }
+  100% { left: 46%; opacity: 0; }
 }
+.coop-dmg { position: absolute; z-index: 2; color: #ffd84d; font-size: 34px; font-weight: 900; text-shadow: 0 3px 0 #7a2b00, 0 0 8px rgba(0, 0, 0, .7); animation: coopDmg .8s ease-out forwards; }
+@keyframes coopDmg { to { translate: 0 -60px; opacity: 0; } }
+.boss-win { position: absolute; left: 0; right: 0; top: 20%; z-index: 4; color: #ffd84d; font-size: 54px; font-weight: 900; text-align: center; text-shadow: 0 4px 0 #7a2b00, 0 0 24px #000; }
+.boss-win b { display: inline-block; animation: bossWin .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes bossWin { from { scale: .3; opacity: 0; } }
+.boss-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.pstage .golem { left: -55%; bottom: 5%; width: 210%; }
+.pstage .coop-bullet { width: 11%; }
+.pstage .coop-dmg { font-size: 26px; }
+.pstage .boss-win { top: 24%; font-size: 34px; }
 
 /* Tower defense canvas */
 .scene-td canvas {
@@ -5636,10 +5640,6 @@ div.hs-player { cursor: default; }
 .pstage-targets button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 68px; padding: 0 22px; border: 3px solid #0f172a; border-radius: 18px; background: #fff; color: #1b2a4a; font-size: 20px; font-weight: 800; }
 .pstage .boss-bar { position: absolute; top: 56px; bottom: auto; left: 14px; right: 14px; width: auto; height: 34px; transform: none; z-index: 3; }
 .pstage .boss-bar strong { font-size: 14px; }
-.pstage-boss { position: absolute; left: -6%; bottom: 14%; width: 112%; }
-.pstage-boss img { display: block; width: 100%; transform: scaleX(-1); }
-.pstage-boss.is-hit { animation: pstageHit .4s ease .45s; }
-@keyframes pstageHit { 30% { translate: 10px 0; filter: brightness(1.8); } 60% { translate: -8px 0; } }
 
 /* ===== Tower Defense: มือถือ ===== */
 .td-rotate { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: linear-gradient(160deg, #46178f, #7b2ff7); color: #fff; font-size: 22px; text-align: center; }

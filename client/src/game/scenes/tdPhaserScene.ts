@@ -48,7 +48,27 @@ const TOWER_KEYS = TD_TOWER_TYPES.flatMap((tower) => (
   Array.from({ length: TD_MAX_LEVEL }, (_, i) => towerSprite(tower.id, i + 1))
 ))
 const BULLET_KEYS = TD_TOWER_TYPES.map((tower) => tower.bullet)
-const MONSTER_KEYS = Array.from({ length: 6 }, (_, i) => `${TD_ART}/td-mon-${i}.png`)
+
+/**
+ * sprite sheet ของมอน: เฟรมสูง 64 มี 9 แถว = ท่า (ยืน เดิน ตาย) x ทิศ (ลง ขึ้น ข้าง)
+ * cols = จำนวนช่องต่อแถว, sideRight = รูปหันข้างหันไปทางขวา, noDeath = แถวตายดูเหมือนเดิน ใช้จางหายแทน
+ */
+const MONSTERS = [
+  { width: 64, cols: 8, walk: 8, die: 7, sideRight: true },
+  { width: 128, cols: 11, walk: 8, die: 11, sideRight: true },
+  { width: 64, cols: 8, walk: 8, die: 8, sideRight: false, noDeath: true },
+  { width: 64, cols: 13, walk: 8, die: 13, sideRight: false },
+  { width: 64, cols: 10, walk: 8, die: 10, sideRight: false },
+  { width: 64, cols: 13, walk: 4, die: 12, sideRight: true },
+].map((monster, i) => ({ ...monster, key: `${TD_ART}/td-mon-${i}-new.png` }))
+const WALK_POSE = 1
+const DIE_POSE = 2
+type Direction = 0 | 1 | 2
+const DIRECTIONS: Direction[] = [0, 1, 2]
+/** ตัวเลขดาเมจที่โชว์พร้อมกันได้มากสุด กันมือถือกระตุกตอนป้อมเยอะ */
+const MAX_NUMBERS = 12
+/** ท่าตายไม่เร่งตามตอนระลอกบุก (x5) ไม่งั้นมองไม่ทัน */
+const DIE_SPEED = 1.4
 
 const SX = STAGE_W / TD_MAP_WIDTH_PX
 const SY = STAGE_H / TD_MAP_HEIGHT_PX
@@ -109,7 +129,10 @@ interface TowerEntry extends TdTower {
 class TdScene extends Phaser.Scene {
   private bridge!: TdBridge
   private towerEntries: TowerEntry[] = []
-  private monsters: Phaser.GameObjects.Image[] = []
+  private monsters: Phaser.GameObjects.Sprite[] = []
+  /** มอนที่ตายแล้วแต่ยังเล่นท่าตายอยู่ */
+  private dying = 0
+  private numbers = 0
   private marks?: Phaser.GameObjects.Graphics
   private ghost?: Phaser.GameObjects.Image
   private marksKey = ''
@@ -124,6 +147,8 @@ class TdScene extends Phaser.Scene {
   init(): void {
     this.towerEntries = []
     this.monsters = []
+    this.dying = 0
+    this.numbers = 0
     this.ghost = undefined
     this.marksKey = ''
     this.lastWaveToken = 0
@@ -134,14 +159,16 @@ class TdScene extends Phaser.Scene {
   preload(): void {
     // bridge ถูกส่งผ่าน game.tdBridge (กำหนดหลังสร้าง instance) เพื่อความชัวร์ใน StrictMode
     this.bridge = (this.game as unknown as { tdBridge: TdBridge }).tdBridge
-    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS, ...MONSTER_KEYS]) this.load.image(key, key)
+    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS]) this.load.image(key, key)
+    for (const { key, width } of MONSTERS) this.load.spritesheet(key, key, { frameWidth: width, frameHeight: 64 })
   }
 
   create(): void {
     // ภาพ pixel art ขยายแบบคมๆ
-    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS, ...MONSTER_KEYS]) {
+    for (const key of [BG_KEY, ...TOWER_KEYS, ...BULLET_KEYS, ...MONSTERS.map((m) => m.key)]) {
       this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST)
     }
+    this.createAnimations()
     const bg = this.add.image(STAGE_W / 2, STAGE_H / 2, BG_KEY)
     bg.setDisplaySize(STAGE_W, STAGE_H)
     bg.setDepth(-10)
@@ -174,9 +201,24 @@ class TdScene extends Phaser.Scene {
     this.updateMonsters(delta, rush)
     this.updateTowers(time, rush)
 
-    if (this.monsters.length !== this.reportedCount) {
-      this.reportedCount = this.monsters.length
-      this.bridge.onMonstersChange(this.monsters.length)
+    // นับตัวที่กำลังล้มด้วย หน้าสรุปจะได้ไม่ขึ้นก่อนท่าตายจบ
+    const count = this.monsters.length + this.dying
+    if (count !== this.reportedCount) {
+      this.reportedCount = count
+      this.bridge.onMonstersChange(count)
+    }
+  }
+
+  private createAnimations(): void {
+    for (const { key, cols, walk, die } of MONSTERS) {
+      for (const direction of DIRECTIONS) {
+        const frames = (pose: number, count: number) => {
+          const start = (pose * 3 + direction) * cols
+          return this.anims.generateFrameNumbers(key, { start, end: start + count - 1 })
+        }
+        this.anims.create({ key: `${key}-walk-${direction}`, frames: frames(WALK_POSE, walk), frameRate: 10, repeat: -1 })
+        this.anims.create({ key: `${key}-die-${direction}`, frames: frames(DIE_POSE, die), frameRate: 14 })
+      }
     }
   }
 
@@ -255,8 +297,9 @@ class TdScene extends Phaser.Scene {
       ? Math.min(config.count, Math.ceil((config.count * verdict.damage) / verdict.enemyPower))
       : 0
     for (let i = 0; i < config.count; i += 1) {
-      const key = MONSTER_KEYS[(wave + i) % MONSTER_KEYS.length]
-      const monster = this.add.image(PATH[0].x, PATH[0].y, key)
+      const type = (wave + i) % MONSTERS.length
+      const monster = this.add.sprite(PATH[0].x, PATH[0].y, MONSTERS[type].key)
+      monster.setData('type', type)
       monster.setScale(MONSTER_HEIGHT / monster.height)
       monster.setDepth(5)
       monster.setData('dist', -i * MONSTER_GAP)
@@ -295,10 +338,18 @@ class TdScene extends Phaser.Scene {
       monster.setData('dist', dist)
       const point = pointAtDistance(Math.max(0, dist))
       monster.setPosition(point.x, point.y)
-      // ภาพมอนหันหัวลง หมุนให้หันตามทิศที่เดิน
+      // เลือกท่าเดินตามทิศ หันข้างอีกฝั่งใช้การกลับภาพ
       const ahead = pointAtDistance(Math.max(0, dist) + 8)
-      if (ahead.x !== point.x || ahead.y !== point.y) {
-        monster.setRotation(Math.atan2(ahead.y - point.y, ahead.x - point.x) - Math.PI / 2)
+      const dx = ahead.x - point.x
+      const dy = ahead.y - point.y
+      if (dx !== 0 || dy !== 0) {
+        const { key, sideRight } = MONSTERS[monster.getData('type') as number]
+        const side = Math.abs(dx) > Math.abs(dy)
+        const direction: Direction = side ? 2 : dy > 0 ? 0 : 1
+        monster.setData('direction', direction)
+        monster.setFlipX(side && (dx > 0) !== sideRight)
+        monster.anims.play(`${key}-walk-${direction}`, true)
+        monster.anims.timeScale = rush
       }
 
       const barBg = monster.getData('barBg') as Phaser.GameObjects.Rectangle
@@ -313,13 +364,15 @@ class TdScene extends Phaser.Scene {
       shield?.setPosition(point.x - 34, point.y - 40)
 
       if (monster.getData('leaker') === false && dist >= PATH_TOTAL * DEATH_LINE) {
-        this.removeMonster(monster)
+        this.killMonster(monster)
         continue
       }
 
       if (dist >= PATH_TOTAL) {
         const damage = monster.getData('damage') as number | undefined
         this.removeMonster(monster)
+        this.cameras.main.shake(300, 0.008)
+        this.cameras.main.flash(300, 255, 40, 40)
         this.bridge.onLeak(damage)
       }
     }
@@ -340,6 +393,14 @@ class TdScene extends Phaser.Scene {
       const targetY = target.y
       // ภาพลูกธนูชี้ขึ้น หมุนให้หัวชี้หาเป้า
       bullet.setRotation(Math.atan2(targetY - bullet.y, targetX - bullet.x) + Math.PI / 2)
+      // ป้อมยุบแล้วเด้งกลับตอนยิง
+      this.tweens.add({
+        targets: tower.sprite,
+        scaleX: TOWER_SCALE * 1.1,
+        scaleY: TOWER_SCALE * 0.9,
+        duration: 70 / rush,
+        yoyo: true,
+      })
       this.tweens.add({
         targets: bullet,
         x: targetX,
@@ -354,8 +415,8 @@ class TdScene extends Phaser.Scene {
   }
 
   /** ยิงตัวธรรมดาที่ใกล้สุดก่อน ไม่มีแล้วจึงยิงมอนเกราะ */
-  private findTarget(x: number, y: number, range: number): Phaser.GameObjects.Image | null {
-    let best: Phaser.GameObjects.Image | null = null
+  private findTarget(x: number, y: number, range: number): Phaser.GameObjects.Sprite | null {
+    let best: Phaser.GameObjects.Sprite | null = null
     let bestDist = Number.POSITIVE_INFINITY
     for (const monster of this.monsters) {
       const d = Phaser.Math.Distance.Between(x, y, monster.x, monster.y)
@@ -371,27 +432,84 @@ class TdScene extends Phaser.Scene {
     return best
   }
 
-  private damageMonster(monster: Phaser.GameObjects.Image, damage: number): void {
+  private damageMonster(monster: Phaser.GameObjects.Sprite, damage: number): void {
     if (!this.monsters.includes(monster)) return
     // server ตัดสินแล้วว่าตัวนี้หลุด กระสุนโดนเกราะ เลือดไม่ลด
     const armored = monster.getData('leaker') === true
     const hp = (monster.getData('hp') as number) - (armored ? 0 : damage)
     monster.setData('hp', hp)
+    if (!armored) this.showDamage(monster.x, monster.y, Math.round(damage))
     if (hp <= 0) {
-      this.removeMonster(monster)
+      this.killMonster(monster)
       return
     }
-    monster.setTint(armored ? 0xb8c4d6 : 0xffd0d0)
-    this.time.delayedCall(90, () => monster.clearTint())
+    monster.setTint(armored ? 0x8a9bb5 : 0xff7a7a)
+    this.time.delayedCall(60, () => { if (monster.active) monster.clearTint() })
   }
 
-  private removeMonster(monster: Phaser.GameObjects.Image): void {
+  private showDamage(x: number, y: number, damage: number): void {
+    if (this.numbers >= MAX_NUMBERS) return
+    this.numbers += 1
+    const text = this.add.text(x, y - 46, `${damage}`, {
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: '#fde68a',
+      stroke: '#3b1d00',
+      strokeThickness: 4,
+    })
+    text.setOrigin(0.5)
+    text.setDepth(10)
+    this.tweens.add({
+      targets: text,
+      y: y - 80,
+      alpha: 0,
+      duration: 600,
+      onComplete: () => {
+        this.numbers -= 1
+        text.destroy()
+      },
+    })
+  }
+
+  /** เอาออกจากเกมทันที (ป้อมไม่ยิงซ้ำ) แต่ให้ตัวเล่นท่าตายก่อนจางหาย */
+  private killMonster(monster: Phaser.GameObjects.Sprite): void {
+    const { key, noDeath } = MONSTERS[monster.getData('type') as number]
+    const direction = (monster.getData('direction') as Direction | undefined) ?? 2
+    this.detachMonster(monster)
+    this.dying += 1
+    monster.clearTint()
+    monster.setDepth(4)
+    const fade = () => this.tweens.add({
+      targets: monster,
+      alpha: 0,
+      duration: 300,
+      onComplete: () => {
+        this.dying -= 1
+        monster.destroy()
+      },
+    })
+    if (noDeath) {
+      monster.anims.stop()
+      fade()
+      return
+    }
+    monster.once(Phaser.Animations.Events.ANIMATION_COMPLETE, fade)
+    monster.anims.play(`${key}-die-${direction}`)
+    monster.anims.timeScale = DIE_SPEED
+  }
+
+  private removeMonster(monster: Phaser.GameObjects.Sprite): void {
+    this.detachMonster(monster)
+    monster.destroy()
+  }
+
+  /** ลบหลอดเลือดกับโล่ และเอาออกจากรายชื่อมอนที่ยังสู้อยู่ */
+  private detachMonster(monster: Phaser.GameObjects.Sprite): void {
     const barBg = monster.getData('barBg') as Phaser.GameObjects.Rectangle | undefined
     const bar = monster.getData('bar') as Phaser.GameObjects.Rectangle | undefined
     barBg?.destroy()
     ;(monster.getData('shield') as Phaser.GameObjects.Text | undefined)?.destroy()
     bar?.destroy()
-    monster.destroy()
     this.monsters = this.monsters.filter((item) => item !== monster)
   }
 }
