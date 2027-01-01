@@ -51,6 +51,9 @@ export async function removeImagesIfUnused(urls: (string | null)[]) {
          SELECT 1 FROM session_questions WHERE image_url = $1
          UNION ALL
          SELECT 1 FROM question_sets WHERE cover_url = $1
+         UNION ALL
+         SELECT 1 FROM homeworks
+          WHERE questions @> jsonb_build_array(jsonb_build_object('image_url', $1::text))
          LIMIT 1`,
         [url],
       );
