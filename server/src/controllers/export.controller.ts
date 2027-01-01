@@ -96,6 +96,7 @@ export async function getGameReportController(
     return {
       room_player_id: player.room_player_id,
       player_name: player.player_name,
+      avatar: player.avatar,
       total_score: player.total_score,
       final_rank: player.final_rank,
       correct,

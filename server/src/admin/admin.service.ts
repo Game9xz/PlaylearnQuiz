@@ -194,7 +194,10 @@ export async function deleteUser(data: {
     const images = await client.query(
       `SELECT q.image_url FROM questions q
        JOIN question_sets s ON s.set_id = q.set_id
-       WHERE s.user_id = $1 AND q.image_url IS NOT NULL`,
+       WHERE s.user_id = $1 AND q.image_url IS NOT NULL
+       UNION ALL
+       SELECT cover_url FROM question_sets
+       WHERE user_id = $1 AND cover_url IS NOT NULL`,
       [data.userId],
     );
 

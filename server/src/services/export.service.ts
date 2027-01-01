@@ -6,6 +6,7 @@ export interface ReportPlayer {
   session_player_id: string;
   room_player_id: string;
   player_name: string;
+  avatar: string | null;
   total_score: number;
   final_rank: number | null;
   // มีเฉพาะ tower_defense
@@ -132,7 +133,7 @@ export async function getGameReport(roomCode: string, hostId: string) {
 
   const [players, questions, answers] = await Promise.all([
     pool.query(
-      `SELECT sp.session_player_id, sp.room_player_id, rp.player_name, sp.total_score, sp.final_rank,
+      `SELECT sp.session_player_id, sp.room_player_id, rp.player_name, rp.avatar, sp.total_score, sp.final_rank,
          (ge.event_data->>'hp')::int AS base_hp,
          (ge.event_data->>'dealt')::int AS damage_dealt
        FROM session_players sp

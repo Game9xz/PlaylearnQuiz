@@ -1,6 +1,30 @@
 import { pool } from "../config/database";
 import { removeImagesIfUnused } from "../images/image.storage";
 
+// ตั้งหรือล้างรูปหน้าปกของชุด (เฉพาะเจ้าของ) คืน false ถ้าไม่พบชุด
+export async function setSetCover(
+  setId: string,
+  userId: string,
+  coverUrl: string | null,
+) {
+  // อ่านรูปเก่าใน statement เดียวกับที่แก้ เปลี่ยนพร้อมกันสองคำขอก็ไม่มีไฟล์ค้าง
+  const result = await pool.query(
+    `UPDATE question_sets s
+     SET cover_url = $1, updated_at = NOW()
+     FROM (SELECT set_id, cover_url FROM question_sets
+           WHERE set_id = $2 AND user_id = $3
+           FOR UPDATE) old
+     WHERE s.set_id = old.set_id
+     RETURNING old.cover_url AS previous`,
+    [coverUrl, setId, userId],
+  );
+
+  if (!result.rows.length) return false;
+
+  await removeImagesIfUnused([result.rows[0].previous]);
+  return true;
+}
+
 // ตั้งหรือล้างรูปของคำถาม (เฉพาะเจ้าของชุด) คืน false ถ้าไม่พบคำถาม
 export async function setQuestionImage(
   setId: string,

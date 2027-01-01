@@ -34,6 +34,7 @@ import jwt, { JwtPayload } from "jsonwebtoken";
 import { corsOrigin } from "./config/security";
 import { getAccountAccess } from "./auth/account.service";
 import { seedSuperAdmin } from "./admin/seed-admin";
+import { AVATARS } from "./games/avatars";
 
 const PORT = process.env.PORT || 5000;
 
@@ -332,7 +333,8 @@ io.on("connection", (socket) => {
         `SELECT
            room_player_id,
            player_name,
-           connection_status
+           connection_status,
+           avatar
          FROM room_players
          WHERE room_id = $1
          ORDER BY joined_at ASC`,
@@ -726,6 +728,38 @@ io.on("connection", (socket) => {
     }
   });
 
+  // ผู้เล่นเลือกตัวละครในห้องรอ เริ่มเกมแล้วเปลี่ยนไม่ได้
+  socket.on("set-avatar", async (data) => {
+    try {
+      const { roomPlayerId, roomId, roomCode } = socket.data;
+      const avatar = data?.avatar;
+      if (!roomPlayerId || !roomId || !AVATARS.includes(avatar)) return;
+
+      // เข้าคิวของผู้เล่นคนนี้ กดเปลี่ยนรัวๆ ทุกจอจะได้ตัวสุดท้ายตรงกัน
+      await withPlayerLock(roomPlayerId, async () => {
+        const updated = await pool.query(
+          `UPDATE room_players rp
+           SET avatar = $1
+           FROM rooms r
+           WHERE r.room_id = rp.room_id
+             AND rp.room_player_id = $2
+             AND rp.room_id = $3
+             AND r.status = 'waiting'`,
+          [avatar, roomPlayerId, roomId],
+        );
+        // ส่งเฉพาะคนที่เปลี่ยน ไม่ต้องส่งรายชื่อทั้งห้อง
+        if (updated.rowCount) {
+          io.to(`room:${roomCode}`).emit("player-avatar", {
+            room_player_id: roomPlayerId,
+            avatar,
+          });
+        }
+      });
+    } catch (error) {
+      console.error("Set avatar error:", error);
+    }
+  });
+
   registerGoldQuestHandlers(io, socket);
   registerCoopBossHandlers(io, socket);
   registerTowerDefenseHandlers(io, socket, finishGame);
@@ -797,7 +831,8 @@ io.on("connection", (socket) => {
           `SELECT
            room_player_id,
            player_name,
-           connection_status
+           connection_status,
+           avatar
          FROM room_players
          WHERE room_id = $1
          ORDER BY joined_at ASC`,
