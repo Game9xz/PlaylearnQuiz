@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Socket } from 'socket.io-client'
 import type { LiveQuestion, PlayerSession } from '../api/rooms'
 import RacingScene from '../game/scenes/RacingScene'
@@ -7,6 +7,9 @@ import RaceTrack from './RaceTrack'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { toRacer } from './race'
+import PhoneStage from './PhoneStage'
+import { usePhonePortrait } from './useMedia'
+import { blookSprite } from '../game/avatars'
 import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
@@ -28,10 +31,12 @@ interface Props {
   started: boolean
   /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอคำถามใหม่ */
   joinCount: number
+  /** ตอบครบทุกข้อแล้ว */
+  onFinished: () => void
 }
 
 /** ผู้เล่นโหมด racing: ตอบตามจังหวะของตัวเอง ระยะทางและเวลาตัดสินที่ server */
-export default function RacePlay({ socket, session, started, joinCount }: Props) {
+export default function RacePlay({ socket, session, started, joinCount, onFinished }: Props) {
   const [current, setCurrent] = useState<{ question: RaceQuestion; durationMs: number } | null>(null)
   const [selected, setSelected] = useState<string>()
   const [correct, setCorrect] = useState<string>()
@@ -45,6 +50,7 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   const [trackDistance, setTrackDistance] = useState(0)
   const nextTimer = useRef<number>()
   const timeLeft = useCountdown(current?.durationMs ?? 0, current)
+  const phone = usePhonePortrait()
 
   // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
   const requestNext = useCallback(() => {
@@ -66,8 +72,10 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
       setTotal(question.total_questions)
       setCurrent({ question, durationMs: question.remaining_ms })
     }
-    const onDone = (result: { distance: number }) => {
+    const onDone = (result: { distance: number; total: number }) => {
       setDistance(result.distance)
+      // ต่อกลับหลังตอบครบ ไม่มีคำถามมาบอกจำนวนข้อ
+      setTotal(result.total)
       setCurrent(null)
       setFeedback(null)
       setDone(true)
@@ -105,6 +113,10 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   }, [socket, requestNext])
 
   useEffect(() => {
+    if (done) onFinished()
+  }, [done, onFinished])
+
+  useEffect(() => {
     if (started) requestNext()
   }, [started, joinCount, requestNext])
 
@@ -123,7 +135,34 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
 
   const me = toRacer(session.roomPlayerId, session.name, current ? trackDistance : distance, total, true)
 
+  /** สนามแบบแนวตั้ง: รถของตัวเองคันเดียว ขยับตามระยะ */
+  const phoneTrack = (message: ReactNode) => {
+    const x = 30 + (Math.max(0, Math.min(100, me.progress)) * 40) / 100
+    const shown = current ? trackDistance : distance
+    return (
+      <PhoneStage
+        background="/game-art/map-racing.png"
+        position="78% bottom"
+        mode="Racing"
+        status={<><Icon name="sports_score" /> {distance}/{total} เมตร</>}
+        message={message}
+      >
+        <div className="pstage-racer" style={{ left: `${x}%` }}>
+          <img className="pstage-pet" src={blookSprite(me.avatar)} alt="" />
+          <img className="pstage-car" src={`/game-art/race-car-${me.lane % 8}.png`} alt="" />
+        </div>
+        <div className="pstage-meter">
+          ระยะของคุณ<strong>{shown} / {total} เมตร</strong>
+          <div><i style={{ width: `${(shown / Math.max(1, total)) * 100}%` }} /></div>
+        </div>
+      </PhoneStage>
+    )
+  }
+
   if (!current) {
+    if (phone) {
+      return phoneTrack(done ? 'ตอบครบทุกข้อแล้ว รอคนอื่นแข่งให้จบ' : started ? 'กำลังโหลดคำถาม...' : 'รอครูเริ่มเกม')
+    }
     return (
       <>
         <RaceTrack racers={[me]} chips={done ? [<><Icon name="sports_score" /> {distance}/{total} เมตร</>] : []} />
@@ -146,6 +185,7 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   }
 
   if (onTrack) {
+    if (phone) return phoneTrack(feedback?.text)
     return (
       <LiveStage
         modeName="Racing"

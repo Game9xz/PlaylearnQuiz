@@ -67,16 +67,22 @@ export function LobbyPlayers({ players, onKick, meId }: {
 }
 
 /** อันดับสดบนจอครูระหว่างเล่น (ตอนจบเกมใช้ FinalBoard) */
-export function HostBoard({ rows, players, unit = 'คะแนน' }: { rows: Standing[]; players: RoomPlayer[]; unit?: string }) {
+export function HostBoard({ rows, players, unit = 'คะแนน', title = 'ตารางอันดับ', meId }: {
+  rows: Standing[]
+  players: RoomPlayer[]
+  unit?: string
+  title?: string
+  meId?: number | string
+}) {
   return (
     <section className="hs-board">
-      <h1 className="hs-title">ตารางอันดับ</h1>
+      <h1 className="hs-title">{title}</h1>
       <ol className="hs-list">
         {rows.map((row) => (
           <li key={row.room_player_id} className={`hs-line r${row.rank}`}>
             <span className="hs-rank">{row.rank}</span>
             <img className="hs-face" src={playerSrc(players, row.room_player_id)} alt="" />
-            <span className="hs-who">{row.player_name}{row.note && <small>{row.note}</small>}</span>
+            <span className="hs-who">{row.player_name}{String(row.room_player_id) === String(meId) && ' (คุณ)'}{row.note && <small>{row.note}</small>}</span>
             <span className="hs-score">{row.total_score} {unit}</span>
           </li>
         ))}

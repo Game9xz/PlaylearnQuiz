@@ -1,5 +1,7 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
+import Button from '../components/Button'
+import { profileSrc } from '../live/avatars'
 import { useAuth } from '../context/AuthContext'
 import Icon from '../components/Icon'
 
@@ -12,7 +14,8 @@ const SETTINGS_ITEMS = [
 ]
 
 export default function Settings() {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
   const joinedAt = user?.joinedAt ? new Date(user.joinedAt) : null
   const joinedLabel = joinedAt && !Number.isNaN(joinedAt.getTime())
     ? joinedAt.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -42,12 +45,28 @@ export default function Settings() {
               </h2>
               {item.id === 'profile' && user && (
                 <div className="settings-profile-content">
+                  <div className="settings-who">
+                    <img src={profileSrc(user.id)} alt="" />
+                    <div>
+                      <strong>{user.name}</strong>
+                      <span className={`pill ${user.role}`}>
+                        <Icon name={user.role === 'teacher' ? 'co_present' : 'school'} />
+                        {user.role === 'teacher' ? 'คุณครู' : 'นักเรียน'}
+                      </span>
+                    </div>
+                  </div>
                   <dl className="settings-profile-details">
                     <div><dt>Username</dt><dd>{user.name}</dd></div>
                     <div><dt>Email</dt><dd>{user.email || 'ไม่ระบุ'}</dd></div>
                     <div><dt>Dashboard Layout</dt><dd>{user.role === 'teacher' ? 'Teacher' : 'Student'}</dd></div>
                     <div><dt>Joined</dt><dd>{joinedLabel}</dd></div>
                   </dl>
+                  {/* จอมือถือซ่อน Logout ใน sidebar จึงต้องมีปุ่มที่นี่ */}
+                  <div className="settings-logout">
+                    <Button variant="danger" block onClick={() => { logout(); navigate('/', { replace: true }) }}>
+                      <Icon name="logout" /> ออกจากระบบ
+                    </Button>
+                  </div>
                 </div>
               )}
               {item.id === 'edit-info' && user && (

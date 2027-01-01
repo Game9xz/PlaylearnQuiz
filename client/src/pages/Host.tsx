@@ -14,7 +14,7 @@ const GAME_MINUTES = [3, 5, 7, 10]
 const NEXT_SECONDS = [3, 5, 7, 10]
 const DEFAULT_NEXT_SECONDS = 5
 /** Tower Defense ต้องตอบ 30 ข้อถึงจะครบ 10 ระลอก จึงไม่มี 3 นาที */
-const TD_MINUTES = [5, 7, 10]
+const TD_MINUTES = [7, 10]
 const defaultMinutes = (mode: GameMode) => (mode === 'tower-defense' ? 10 : 7)
 
 /** ข้อมูลในการ์ดด้านขวาของหน้าเลือกโหมด */
@@ -23,7 +23,7 @@ const MODE_INFO: Record<GameMode, { pace: string; skill: string; time: string }>
   racing: { pace: 'ตอบตามจังหวะตัวเอง', skill: 'แม่นและเร็ว', time: 'ตามจำนวนข้อ' },
   goldquest: { pace: 'ตอบตามจังหวะตัวเอง', skill: 'ความรู้และดวง', time: '3–10 นาที' },
   'coop-boss-battle': { pace: 'ตอบตามจังหวะตัวเอง', skill: 'ทีมเวิร์ก', time: '3–10 นาที' },
-  'tower-defense': { pace: 'ตอบตามจังหวะตัวเอง', skill: 'วางแผน', time: '5–10 นาที' },
+  'tower-defense': { pace: 'ตอบตามจังหวะตัวเอง', skill: 'วางแผน', time: '7–10 นาที' },
 }
 const modeLogo = (mode: GameMode) => `/game-art/gamemode/${mode}.png`
 

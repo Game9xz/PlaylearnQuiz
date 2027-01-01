@@ -9,6 +9,8 @@ import { bossSceneState, type Boss } from './boss'
 import { formatClock } from './clock'
 import { REVEAL_MS } from './reveal'
 import Icon from '../components/Icon'
+import PhoneStage from './PhoneStage'
+import { usePhonePortrait } from './useMedia'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
@@ -57,6 +59,7 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
   const timer = useRef<number>()
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const viewLeft = useCountdown('durationMs' in view ? view.durationMs : 0, view)
+  const phone = usePhonePortrait()
 
   // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
   const requestNext = useCallback(() => {
@@ -183,6 +186,24 @@ export default function CoopPlay({ socket, started, joinCount }: Props) {
         feedback={feedback}
         onAnswer={!selected && viewLeft > 0 ? answer : undefined}
       />
+    )
+  }
+
+  if (phone) {
+    return (
+      <PhoneStage
+        background="/game-art/map-boss.png"
+        mode="Coop Boss"
+        status={status}
+        message={feedback?.text ?? (view.name === 'loading'
+          ? (started ? 'กำลังโหลดคำถาม...' : 'รอครูเริ่มเกม')
+          : view.name === 'wait' ? `ตอบผิด คอมโบขาด · รออีก ${viewLeft} วินาที` : null)}
+      >
+        {boss && <BossBar boss={boss} />}
+        <div key={hit?.shot ?? 0} className={`pstage-boss${hit ? ' is-hit' : ''}`}>
+          <img src="/game-art/dragon.png" alt="" />
+        </div>
+      </PhoneStage>
     )
   }
 
