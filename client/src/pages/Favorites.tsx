@@ -7,6 +7,7 @@ import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
 import { addFavoriteChangeListener, getFavoriteBankIds, getFavoriteSets, toggleFavoriteBank } from '../utils/favorites'
 import { coverStyle } from '../api/questionSets'
 import { useSetPreview } from '../library/SetPreview'
+import Icon from '../components/Icon'
 
 type SortOption = 'plays' | 'recent' | 'name'
 
@@ -28,13 +29,13 @@ function BankCard({ bank, onOpen, onRemove }: { bank: Item; onOpen: () => void; 
   return (
     <article className="blooket-card favorite-bank-card" onClick={onOpen}>
       <div className="card-cover" style={{ backgroundImage: bank.cover }}>
-        {bank.verified && <span className="card-verified-badge">✓ Verified</span>}
-        <span className="card-q-count">{bank.count} ❓</span>
-        <button className="favorite-heart is-favorite" aria-label={`Remove ${bank.title} from favorites`} title="Remove from favorites" onClick={(event) => { event.stopPropagation(); onRemove() }}>♥</button>
+        {bank.verified && <span className="card-verified-badge"><Icon name="check" /> Verified</span>}
+        <span className="card-q-count">{bank.count} <Icon name="help" /></span>
+        <button className="favorite-heart is-favorite" aria-label={`Remove ${bank.title} from favorites`} title="Remove from favorites" onClick={(event) => { event.stopPropagation(); onRemove() }}><Icon name="heart_check" /></button>
       </div>
       <div className="card-body">
         <div className="card-title">{bank.title}</div>
-        <div className="card-author-row"><span>👤 {bank.author}</span>{bank.plays !== undefined && <span>▶ {bank.plays.toLocaleString()}</span>}</div>
+        <div className="card-author-row"><span><Icon name="person" /> {bank.author}</span>{bank.plays !== undefined && <span><Icon name="play_arrow" /> {bank.plays.toLocaleString()}</span>}</div>
       </div>
     </article>
   )
@@ -102,7 +103,7 @@ export default function Favorites() {
       <div className="favorites-page">
         <header className="favorites-header">
           <div className="favorites-heading">
-            <span className="favorites-heading-icon">♥</span>
+            <span className="favorites-heading-icon"><Icon name="heart_check" /></span>
             <div>
               <h1 className="favorites-title">Favorites</h1>
               <p className="favorites-subtitle">{saved.length} saved {saved.length === 1 ? 'set' : 'sets'} to revisit anytime</p>
@@ -110,7 +111,7 @@ export default function Favorites() {
           </div>
           <div className="favorites-controls">
             <label className="favorites-search-wrap">
-              <span className="favorites-search-icon" aria-hidden="true">⌕</span>
+              <span className="favorites-search-icon" aria-hidden="true"><Icon name="search" /></span>
               <input
                 className="favorites-search-input"
                 placeholder="Search title or creator..."
@@ -133,7 +134,7 @@ export default function Favorites() {
           <p className="muted">กำลังโหลด...</p>
         ) : saved.length === 0 ? (
           <div className="favorites-empty favorites-modern-empty">
-            <div className="favorites-empty-art" aria-hidden="true">♡</div>
+            <div className="favorites-empty-art" aria-hidden="true"><Icon name="favorite" /></div>
             <h2 className="favorites-empty-title">Save the sets you love</h2>
             <p className="favorites-empty-copy">Tap the heart on any set to keep it close. Your favorite sets will show up here.</p>
             <Button variant="cyan" size="lg" onClick={() => navigate('/dashboard')}>Explore question sets</Button>

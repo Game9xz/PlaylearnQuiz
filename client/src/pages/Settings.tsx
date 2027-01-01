@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom'
 import Shell from '../components/Shell'
 import { useAuth } from '../context/AuthContext'
+import Icon from '../components/Icon'
 
 const SETTINGS_ITEMS = [
-  { id: 'profile', label: 'Profile', icon: '👤' },
-  { id: 'edit-info', label: 'Edit Info', icon: '✎' },
-  { id: 'social', label: 'Social', icon: '☁' },
-  { id: 'support', label: 'Support', icon: '❔' },
-  { id: 'privacy', label: 'Privacy', icon: '🔒' },
+  { id: 'profile', label: 'Profile', icon: 'person' },
+  { id: 'edit-info', label: 'Edit Info', icon: 'edit' },
+  { id: 'social', label: 'Social', icon: 'share' },
+  { id: 'support', label: 'Support', icon: 'support_agent' },
+  { id: 'privacy', label: 'Privacy', icon: 'lock' },
 ]
 
 export default function Settings() {
@@ -23,7 +24,7 @@ export default function Settings() {
         <nav className="settings-list" aria-label="Settings sections">
           {SETTINGS_ITEMS.map((item) => (
             <a className="settings-item" key={item.id} href={`#settings-${item.id}`}>
-              <span className="settings-item-icon" aria-hidden="true">{item.icon}</span>
+              <span className="settings-item-icon" aria-hidden="true"><Icon name={item.icon} /></span>
               <span>{item.label}</span>
             </a>
           ))}
@@ -37,7 +38,7 @@ export default function Settings() {
               aria-labelledby={`settings-heading-${item.id}`}
             >
               <h2 id={`settings-heading-${item.id}`}>
-                <span aria-hidden="true">{item.icon}</span> {item.label}
+                <span aria-hidden="true"><Icon name={item.icon} /></span> {item.label}
               </h2>
               {item.id === 'profile' && user && (
                 <div className="settings-profile-content">
@@ -65,10 +66,10 @@ export default function Settings() {
               {item.id === 'social' && (
                 <div className="settings-social-list" aria-label="PlayLearn social accounts">
                   <div><span className="settings-social-icon">f</span><span>Facebook</span><span>@PlayLearn</span></div>
-                  <div><span className="settings-social-icon">◎</span><span>Instagram</span><span>@PlayLearn</span></div>
-                  <div><span className="settings-social-icon">▶</span><span>YouTube</span><span>@PlayLearn</span></div>
+                  <div><span className="settings-social-icon"><Icon name="photo_camera" /></span><span>Instagram</span><span>@PlayLearn</span></div>
+                  <div><span className="settings-social-icon"><Icon name="smart_display" /></span><span>YouTube</span><span>@PlayLearn</span></div>
                   <div><span className="settings-social-icon">𝕏</span><span>X</span><span>@PlayLearn</span></div>
-                  <div><span className="settings-social-icon">♪</span><span>TikTok</span><span>@PlayLearn</span></div>
+                  <div><span className="settings-social-icon"><Icon name="music_note" /></span><span>TikTok</span><span>@PlayLearn</span></div>
                 </div>
               )}
               {item.id === 'support' && (

@@ -1,21 +1,22 @@
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from './Toast'
+import Icon from './Icon'
 
 export const TEACHER_ITEMS = [
-  { path: '/dashboard', label: 'Discover', icon: '🟣' },
-  { path: '/banks', label: 'My Sets', icon: '☰' },
-  { path: '/favorites', label: 'Favorites', icon: '☆' },
-  { path: '/history', label: 'History', icon: '↺' },
-  { path: '/assignments', label: 'Homework', icon: '📄' },
-  { path: '/host', label: 'Play', icon: '▶' },
+  { path: '/dashboard', label: 'Discover', icon: 'explore' },
+  { path: '/banks', label: 'My Sets', icon: 'library_books' },
+  { path: '/favorites', label: 'Favorites', icon: 'star' },
+  { path: '/history', label: 'History', icon: 'history' },
+  { path: '/assignments', label: 'Homework', icon: 'assignment' },
+  { path: '/host', label: 'Play', icon: 'play_circle' },
 ]
 
 export const STUDENT_ITEMS = [
-  { path: '/discover', label: 'Discover', icon: '🟣' },
-  { path: '/banks/new', label: 'Set Creator', icon: '✏️' },
-  { path: '/banks', label: 'My Sets', icon: '☰' },
-  { path: '/favorites', label: 'Favorites', icon: '☆' },
+  { path: '/discover', label: 'Discover', icon: 'explore' },
+  { path: '/banks/new', label: 'Set Creator', icon: 'edit_square' },
+  { path: '/banks', label: 'My Sets', icon: 'library_books' },
+  { path: '/favorites', label: 'Favorites', icon: 'star' },
 ]
 
 interface SidebarProps {
@@ -46,13 +47,13 @@ export default function Sidebar({ onOpenNews }: SidebarProps) {
       </button>
       {!isStudent && (
         <button className="sidebar-btn-create" onClick={() => navigate('/banks/new')}>
-          <span className="sidebar-btn-create-icon">✏️</span>
+          <span className="sidebar-btn-create-icon"><Icon name="edit_square" /></span>
           <span>Create</span>
         </button>
       )}
       {isStudent && (
         <button className="sidebar-item sidebar-item-join" onClick={() => navigate('/join')}>
-          <span className="sidebar-item-icon">▶</span>
+          <span className="sidebar-item-icon"><Icon name="login" /></span>
           <span>Join</span>
         </button>
       )}
@@ -65,7 +66,7 @@ export default function Sidebar({ onOpenNews }: SidebarProps) {
               className={`sidebar-item ${item.path === '/join' ? 'sidebar-item-join' : ''} ${active ? 'active' : ''}`}
               onClick={() => handleClick(item)}
             >
-              <span className="sidebar-item-icon">{item.icon}</span>
+              <span className="sidebar-item-icon"><Icon name={item.icon} /></span>
               <span>{item.label}</span>
             </button>
           )
@@ -74,32 +75,32 @@ export default function Sidebar({ onOpenNews }: SidebarProps) {
       {isStudent && (
         <nav className="sidebar-quick-actions" aria-label="Student shortcuts">
           <button type="button" onClick={() => navigate('/history')} aria-label="History" title="History">
-            ↺
+            <Icon name="history" />
           </button>
           <button type="button" onClick={() => navigate('/assignments')} aria-label="Homework" title="Homework">
-            ▤
+            <Icon name="assignment" />
           </button>
           <button type="button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
-            ⚙
+            <Icon name="settings" />
           </button>
           <button type="button" onClick={onOpenNews} aria-label="News" title="News">
-            ▣
+            <Icon name="campaign" />
           </button>
         </nav>
       )}
       {!isStudent && (
         <nav className="sidebar-quick-actions" aria-label="Teacher shortcuts">
           <button type="button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
-            ⚙
+            <Icon name="settings" />
           </button>
           <button type="button" onClick={onOpenNews} aria-label="News" title="News">
-            ▣
+            <Icon name="campaign" />
           </button>
         </nav>
       )}
       <div className="sidebar-footer">
         <div className="sidebar-item" onClick={logout} style={{ cursor: 'pointer' }}>
-          <span className="sidebar-item-icon">🚪</span>
+          <span className="sidebar-item-icon"><Icon name="logout" /></span>
           <span>Logout</span>
         </div>
       </div>

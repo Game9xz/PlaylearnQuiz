@@ -6,6 +6,7 @@ import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } fro
 import { LoadState, Pager, useLoad, useSearchPage } from '../admin/shared'
 import { useSetPreview } from './SetPreview'
 import '../admin/admin.css'
+import Icon from '../components/Icon'
 
 /** ชุดคำถามสาธารณะของครูทุกคน ดูคำถามแล้วคัดลอกมาเป็นชุดส่วนตัวของตัวเอง */
 export default function PublicLibrary() {
@@ -19,7 +20,7 @@ export default function PublicLibrary() {
 
   return (
     <section style={{ marginTop: 32 }}>
-      <h2 className="h2">🌏 คลังชุดคำถามสาธารณะ</h2>
+      <h2 className="h2"><Icon name="public" /> คลังชุดคำถามสาธารณะ</h2>
       <input type="search" aria-label="ค้นหาชุดคำถามสาธารณะ" placeholder="ค้นหาชื่อหรือคำอธิบาย" maxLength={100} value={input} onChange={(e) => setInput(e.target.value)} style={{ marginBottom: 14 }} />
       <LoadState data={data} error={error} />
       {data && (
@@ -31,7 +32,7 @@ export default function PublicLibrary() {
                 {data.questionSets.map((set) => (
                   <tr key={set.set_id}>
                     <td><strong>{set.title}</strong>{set.description ? <div className="muted">{set.description}</div> : null}</td>
-                    <td>👤 {set.is_mine ? 'ของฉัน' : set.owner_name}</td>
+                    <td><Icon name="person" /> {set.is_mine ? 'ของฉัน' : set.owner_name}</td>
                     <td>{set.question_count} ข้อ</td>
                     <td className="admin-actions">
                       <Button
@@ -41,7 +42,7 @@ export default function PublicLibrary() {
                         aria-pressed={favoriteIds.includes(String(set.set_id))}
                         onClick={() => setFavoriteIds(toggleFavoriteBank(String(set.set_id), (message) => toast(message, 'error')))}
                       >
-                        {favoriteIds.includes(String(set.set_id)) ? '♥' : '♡'}
+                        <Icon name={favoriteIds.includes(String(set.set_id)) ? 'heart_check' : 'favorite'} />
                       </Button>
                       <Button variant="light" size="sm" onClick={() => open(set)}>ดูคำถาม</Button>
                       {!set.is_mine && <Button variant="cyan" size="sm" disabled={copying} onClick={() => copy(set)}>คัดลอก</Button>}

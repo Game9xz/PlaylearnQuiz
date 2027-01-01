@@ -950,7 +950,7 @@ a {
   margin-top: 14px;
 }
 
-.profile-status-pills span {
+.profile-status-pills > span {
   padding: 7px 11px;
   border-radius: 999px;
   font-size: 13px;
@@ -1518,6 +1518,14 @@ a {
 .mt {
   margin-top: 14px;
 }
+
+/* ===== Icons ===== */
+.icon.material-symbols-rounded {
+  font-size: 1.3em;
+  vertical-align: -0.22em;
+}
+.profile-avatar img { width: 84px; height: 84px; object-fit: contain; }
+.profile-stat-icon .icon.material-symbols-rounded { font-size: 30px; color: var(--teacher); }
 
 /* ===== Pills / Status ===== */
 .pill {
@@ -5360,8 +5368,8 @@ a {
 /* ข้อที่ถูกมีกรอบทึบและเครื่องหมายถูก ข้อที่ตอบผิดมีกรอบประและกากบาท ไม่พึ่งสีอย่างเดียว */
 .qp-answers .answer-btn.is-correct { outline: 6px solid #fff; opacity: 1; }
 .qp-answers .answer-btn.is-wrong { outline: 6px dashed #fff; opacity: 1; }
-.qp-answers .is-correct::after { content: '✓'; font-size: 32px; }
-.qp-answers .is-wrong::after { content: '✗'; font-size: 32px; }
+.qp-answers .is-correct::after { content: 'check'; font: 400 36px/1 'Material Symbols Rounded'; }
+.qp-answers .is-wrong::after { content: 'close'; font: 400 36px/1 'Material Symbols Rounded'; }
 @media (max-width: 520px) { .qp-answers { grid-template-columns: 1fr; } .qp-answers .answer-btn { min-height: 66px; font-size: 19px; } .qp-answers .answer-badge { width: 42px; height: 42px; font-size: 20px; } }
 
 /* หน้าสร้างห้อง: ตัวหนังสือใหญ่กว่าหน้าอื่น */
@@ -5476,7 +5484,7 @@ div.hs-player { cursor: default; }
 .av-grid button { position: relative; aspect-ratio: 1; padding: 6px; border: 4px solid transparent; border-radius: 18px; background: rgba(255,255,255,.18); cursor: pointer; }
 .av-grid button:hover { background: rgba(255,255,255,.32); }
 .av-grid button[aria-pressed="true"] { border-color: #ffd54a; background: #fff; }
-.av-grid button[aria-pressed="true"]::after { content: '✓'; position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: #128f52; color: #fff; font-weight: 900; }
+.av-grid button[aria-pressed="true"]::after { content: 'check'; font-family: 'Material Symbols Rounded'; position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: #128f52; color: #fff; font-weight: 900; }
 .av-grid img { display: block; width: 100%; height: 100%; object-fit: contain; }
 @media (max-width: 760px) {
   .av { flex-direction: column; padding: 12px; }
@@ -5581,7 +5589,7 @@ div.hs-player { cursor: default; }
 .hy-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
 .hy-stats .hy-stat { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
 .hy-stat.is-wide { grid-column: 1 / -1; }
-.hy-stat i { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: #fff; font-size: 20px; font-style: normal; font-weight: 900; }
+.hy-stat > i { flex: 0 0 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; color: #fff; font-size: 20px; font-style: normal; font-weight: 900; }
 .hy-stat small { display: block; color: #66709a; font-weight: 800; }
 .hy-stat strong { font-size: 22px; }
 .hy-download { padding: 13px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #3ddc84, #128f52); color: #fff; font: inherit; font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 5px 0 rgba(0,0,0,.18); }
@@ -5607,7 +5615,8 @@ div.hs-player { cursor: default; }
 }
 
 /* โปรไฟล์บนแถบบน */
-.topbar-profile { display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 8px 16px; border: 0; border-radius: 999px; background: #ede9ff; color: #46178f; font: inherit; cursor: pointer; }
+.topbar-profile { display: flex; align-items: center; gap: 8px; max-width: 220px; padding: 4px 16px 4px 10px; border: 0; border-radius: 999px; background: #ede9ff; color: #46178f; font: inherit; cursor: pointer; }
+.topbar-profile img { width: 30px; height: 30px; object-fit: contain; }
 .topbar-profile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-profile:hover { background: #ddd3ff; }
-@media (max-width: 760px) { .topbar-profile { padding: 8px 10px; } .topbar-profile strong { display: none; } }
+@media (max-width: 760px) { .topbar-profile { padding: 4px 8px; } .topbar-profile strong { display: none; } }

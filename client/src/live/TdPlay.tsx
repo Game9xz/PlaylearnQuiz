@@ -9,6 +9,7 @@ import { formatClock } from './clock'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { LEVEL_NAMES, TD_SHOP, toSceneTower, towerType, type LiveTower, type TowerSize } from './towers'
+import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
 const FEEDBACK_MS = 1500
@@ -285,12 +286,12 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
 
   const hp = state ? Math.min(BASE_HP, Math.round(state.hp + incoming)) : BASE_HP
 
-  const status = `🏰 ${hp} · 🪙 ${state?.coins ?? 0}${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`
+  const status = <><Icon name="castle" /> {hp} · <Icon name="monetization_on" /> {state?.coins ?? 0}{clock && <> · <Icon name="hourglass_bottom" /> {formatClock(gameLeft)}</>}</>
   const chips = state ? [
     `ระลอก ${state.wave}/${state.total_waves}`,
-    `🗼 พลังป้อม ${state.power}`,
-    `⚔️ ดาเมจ ${state.dealt}`,
-    `⭐ คะแนน ${state.score}`,
+    <><Icon name="cell_tower" /> พลังป้อม {state.power}</>,
+    <><Icon name="swords" /> ดาเมจ {state.dealt}</>,
+    <><Icon name="star" /> คะแนน {state.score}</>,
   ] : []
 
   // ฉากเกมแค่ซ่อนไว้ตอนมีคำถาม ไม่ถอดออก ไม่งั้น Phaser ต้องโหลดใหม่ทุกข้อ
@@ -320,7 +321,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
       footer={view.name === 'build' && !ending && (
         <div className="placement-layer is-compact">
           <div className="placement-card is-compact">
-            <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}>⏳ {buildLeft}s</span>
+            <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}><Icon name="hourglass_empty" /> {buildLeft}s</span>
             {pending ? (
               <>
                 <span className="placement-hint">
@@ -329,9 +330,9 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
                     : 'แตะช่องเดิมอีกครั้งเพื่อวาง'}
                 </span>
                 {picked !== null && (
-                  <button type="button" className="placement-skip" disabled={buying} onClick={() => send('td-buy', { tower: pending, tile: picked })}>✓ วางตรงนี้</button>
+                  <button type="button" className="placement-skip" disabled={buying} onClick={() => send('td-buy', { tower: pending, tile: picked })}><Icon name="check" /> วางตรงนี้</button>
                 )}
-                <button type="button" className="placement-back" disabled={buying} onClick={() => { setPending(null); setPicked(null) }}>← กลับ</button>
+                <button type="button" className="placement-back" disabled={buying} onClick={() => { setPending(null); setPicked(null) }}><Icon name="arrow_back" /> กลับ</button>
               </>
             ) : pickedTower ? (
               <>
@@ -345,10 +346,10 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
                     disabled={buying || (state?.coins ?? 0) < view.build.shop[pickedTower.type].cost}
                     onClick={() => send('td-upgrade', { tile: pickedTower.tile })}
                   >
-                    ⬆ อัปเป็น {LEVEL_NAMES[pickedTower.level]} 🪙 {view.build.shop[pickedTower.type].cost} (พลัง {view.build.shop[pickedTower.type].power[pickedTower.level]})
+                    <Icon name="upgrade" /> อัปเป็น {LEVEL_NAMES[pickedTower.level]} <Icon name="monetization_on" /> {view.build.shop[pickedTower.type].cost} (พลัง {view.build.shop[pickedTower.type].power[pickedTower.level]})
                   </button>
                 ) : <span className="placement-hint">เลเวลสูงสุดแล้ว</span>}
-                <button type="button" className="placement-back" onClick={() => setPicked(null)}>← กลับ</button>
+                <button type="button" className="placement-back" onClick={() => setPicked(null)}><Icon name="arrow_back" /> กลับ</button>
               </>
             ) : (
               <>
@@ -366,7 +367,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
                       <img src={tower.sprite} alt="" />
                       <span>
                         <span className="tower-name">{tower.name}</span>
-                        <span className="tower-cost">🪙 {price.cost}</span>
+                        <span className="tower-cost"><Icon name="monetization_on" /> {price.cost}</span>
                         <span className="tower-damage">พลัง {price.power[0]}</span>
                       </span>
                     </button>
@@ -375,7 +376,7 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
                 <span className="placement-hint">ระลอกหน้าแรง {view.build.next_wave_power}<br />แตะป้อมเพื่ออัปเกรด</span>
               </>
             )}
-            <button type="button" className="placement-skip is-wave" disabled={buying} onClick={sendWave}>Wave →</button>
+            <button type="button" className="placement-skip is-wave" disabled={buying} onClick={sendWave}>Wave <Icon name="arrow_forward" /></button>
           </div>
         </div>
       )}
@@ -383,8 +384,8 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
       {view.name === 'loading' && (
         <div className="clear-layer">
           <div className="clear-card">
-            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
-            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</span>
+            {!started && <span className="clear-count"><Icon name="hourglass_empty" /> รอครูเริ่มเกม</span>}
           </div>
         </div>
       )}
@@ -393,10 +394,10 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         <div className="clear-layer">
           <div className="clear-card">
             {busy ? (
-              <span className="clear-title">🌀 เคลียร์มอนที่เหลือ!</span>
+              <span className="clear-title"><Icon name="cyclone" /> เคลียร์มอนที่เหลือ!</span>
             ) : (
               <>
-                <span className="clear-title">{hp > 0 ? '🎉 รอดครบ 10 ระลอก' : '💥 ฐานแตกแล้ว'}</span>
+                <span className="clear-title"><Icon name={hp > 0 ? 'celebration' : 'heart_broken'} /> {hp > 0 ? 'รอดครบ 10 ระลอก' : 'ฐานแตกแล้ว'}</span>
                 <span className="clear-count">คะแนน {state?.score ?? 0} · รอเพื่อนเล่นจบ</span>
               </>
             )}

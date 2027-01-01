@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Button from './Button'
 import { useToast } from './Toast'
+import Icon from './Icon'
 
 interface ImageCropperProps {
   src: string
@@ -133,7 +134,7 @@ export default function ImageCropper({ src, onConfirm, onCancel }: ImageCropperP
   return (
     <div className="cropper-overlay" onMouseDown={(e) => e.stopPropagation()}>
       <div className="cropper-modal">
-        <div className="cropper-title">✂️ ตัดรูปภาพ</div>
+        <div className="cropper-title"><Icon name="crop" /> ตัดรูปภาพ</div>
         <div className="cropper-stage" ref={containerRef}>
           <img ref={imgRef} src={src} alt="crop" draggable={false} />
           {imgSize.w > 0 && (
@@ -170,7 +171,7 @@ export default function ImageCropper({ src, onConfirm, onCancel }: ImageCropperP
         <div className="cropper-hint">ลากกรอบเพื่อย้าย หรือลากมุมเพื่อขยาย-ย่อ ขนาดรูปที่ต้องการ</div>
         <div className="cropper-actions">
           <Button variant="light" onClick={onCancel}>ยกเลิก</Button>
-          <Button variant="primary" onClick={confirmCrop}>✓ ตัดรูป</Button>
+          <Button variant="primary" onClick={confirmCrop}><Icon name="check" /> ตัดรูป</Button>
         </div>
       </div>
     </div>

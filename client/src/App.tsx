@@ -25,8 +25,10 @@ import LiveHost from './pages/LiveHost'
 import HistoryDetail from './pages/HistoryDetail'
 import LivePlay from './pages/LivePlay'
 import Admin from './pages/Admin'
+import Icon from './components/Icon'
+import type { ReactNode } from 'react'
 
-function Placeholder({ title, emoji }: { title: string; emoji: string }) {
+function Placeholder({ title, emoji }: { title: string; emoji: ReactNode }) {
   return (
     <Shell title={title}>
       <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
@@ -85,7 +87,7 @@ export default function App() {
             />
             <Route
               path="/classes"
-              element={<Protected><Placeholder title="Classes" emoji="🏫" /></Protected>}
+              element={<Protected><Placeholder title="Classes" emoji={<Icon name="apartment" />} /></Protected>}
             />
             <Route path="/assignments" element={<Protected><Assignments /></Protected>} />
             <Route

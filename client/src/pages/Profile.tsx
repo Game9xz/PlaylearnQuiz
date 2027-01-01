@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
+import Icon from '../components/Icon'
+import { profileSrc } from '../live/avatars'
 import { useAuth } from '../context/AuthContext'
 import { getGameHistory } from '../utils/history'
 
@@ -33,23 +35,24 @@ export default function Profile() {
         <div className="profile-overview">
           <section className="panel profile-identity-card">
             <div className={`profile-avatar ${user.role}`}>
-              {user.role === 'teacher' ? '👩‍🏫' : '🧑‍🎓'}
+              <img src={profileSrc(user.id)} alt="" />
             </div>
             <h1 className="h1">{user.name}</h1>
             <span className={`pill ${user.role}`}>
-              {user.role === 'teacher' ? '👩‍🏫 คุณครู' : '🧑‍🎓 นักเรียน'}
+              <Icon name={user.role === 'teacher' ? 'co_present' : 'school'} />
+              {user.role === 'teacher' ? 'คุณครู' : 'นักเรียน'}
             </span>
             {(user.school || user.subject || user.studentId) && (
               <div className="profile-tags">
-                {user.subject && <span className="pill">📚 {user.subject}</span>}
-                {user.school && <span className="pill">🏫 {user.school}</span>}
-                {user.studentId && <span className="pill">🪪 รหัส {user.studentId}</span>}
+                {user.subject && <span className="pill"><Icon name="menu_book" /> {user.subject}</span>}
+                {user.school && <span className="pill"><Icon name="apartment" /> {user.school}</span>}
+                {user.studentId && <span className="pill"><Icon name="badge" /> รหัส {user.studentId}</span>}
               </div>
             )}
           </section>
 
           <section className="panel profile-account-card">
-            <h2 className="h2">👤 Profile</h2>
+            <h2 className="h2"><Icon name="person" /> Profile</h2>
             <dl className="profile-details-list">
               <div><dt>Username</dt><dd>{user.name}</dd></div>
               <div><dt>Email</dt><dd>{user.email || 'ไม่ระบุ'}</dd></div>
@@ -57,29 +60,29 @@ export default function Profile() {
               <div><dt>Joined</dt><dd>{joinedLabel}</dd></div>
             </dl>
             <div className="profile-status-pills">
-              <span className="profile-active-status">✅ Active</span>
+              <span className="profile-active-status"><Icon name="check_circle" /> Active</span>
             </div>
           </section>
         </div>
 
         <section className="profile-stat-grid" aria-label="สถิติการเล่น">
           <article className="profile-stat-card">
-            <span className="profile-stat-icon">🎮</span>
+            <span className="profile-stat-icon"><Icon name="sports_esports" /></span>
             <span className="profile-stat-label">เกมที่เล่นจบ</span>
             <strong>{playedGames.length}</strong>
           </article>
           <article className="profile-stat-card">
-            <span className="profile-stat-icon">✅</span>
+            <span className="profile-stat-icon"><Icon name="check_circle" /></span>
             <span className="profile-stat-label">ตอบถูก</span>
             <strong>{totals.correct}</strong>
           </article>
           <article className="profile-stat-card">
-            <span className="profile-stat-icon">🎯</span>
+            <span className="profile-stat-icon"><Icon name="target" /></span>
             <span className="profile-stat-label">ความแม่นยำ</span>
             <strong>{accuracy}%</strong>
           </article>
           <article className="profile-stat-card">
-            <span className="profile-stat-icon">⭐</span>
+            <span className="profile-stat-icon"><Icon name="star" /></span>
             <span className="profile-stat-label">คะแนนสะสม</span>
             <strong>{totals.score.toLocaleString()}</strong>
           </article>
@@ -87,7 +90,7 @@ export default function Profile() {
 
         <div className="profile-logout">
           <Button variant="danger" block onClick={() => { logout(); navigate('/', { replace: true }) }}>
-            🚪 ออกจากระบบ
+            <Icon name="logout" /> ออกจากระบบ
           </Button>
         </div>
       </div>

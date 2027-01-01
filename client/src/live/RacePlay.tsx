@@ -7,6 +7,7 @@ import RaceTrack from './RaceTrack'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { toRacer } from './race'
+import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนขอข้อถัดไป */
 const FEEDBACK_MS = 1200
@@ -125,10 +126,10 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
   if (!current) {
     return (
       <>
-        <RaceTrack racers={[me]} chips={done ? [`🏁 ${distance}/${total} เมตร`] : []} />
+        <RaceTrack racers={[me]} chips={done ? [<><Icon name="sports_score" /> {distance}/{total} เมตร</>] : []} />
         <div className="panel" style={{ textAlign: 'center', marginTop: 16 }}>
-          <h2 className="h2">{done ? 'ตอบครบทุกข้อแล้ว 🏁' : 'เข้าห้องแล้ว 🎉'}</h2>
-          <p className="muted">{done ? '⏳ รอคนอื่นแข่งให้จบ' : started ? 'กำลังโหลดคำถาม...' : '⏳ รอครูเริ่มเกม'}</p>
+          <h2 className="h2">{done ? <>ตอบครบทุกข้อแล้ว <Icon name="sports_score" /></> : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</h2>
+          <p className="muted">{done ? <><Icon name="hourglass_empty" /> รอคนอื่นแข่งให้จบ</> : started ? 'กำลังโหลดคำถาม...' : <><Icon name="hourglass_empty" /> รอครูเริ่มเกม</>}</p>
         </div>
       </>
     )
@@ -150,7 +151,7 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
         modeName="Racing"
         scene={<RacingScene state={{ racers: [me] }} />}
         timeLeft={0}
-        chips={[`🏁 ${distance}/${total} เมตร`]}
+        chips={[<><Icon name="sports_score" /> {distance}/{total} เมตร</>]}
         feedback={feedback}
       />
     )
@@ -160,7 +161,7 @@ export default function RacePlay({ socket, session, started, joinCount }: Props)
     <QuestionPage
       question={question}
       timeLeft={timeLeft}
-      status={`🏁 ${distance}/${total} เมตร`}
+      status={<><Icon name="sports_score" /> {distance}/{total} เมตร</>}
       chips={[`ข้อ ${question.question_number}/${question.total_questions}`]}
       selected={selected}
       correct={correct}

@@ -1,11 +1,11 @@
 import type { QuestionBank, GameMode } from '../types'
 
-export const GAME_MODES: { id: GameMode; name: string; emoji: string; desc: string }[] = [
-  { id: 'classic', name: 'Classic', emoji: '🎯', desc: 'ตอบเร็ว ได้แต้มเยอะ' },
-  { id: 'racing', name: 'Racing', emoji: '🏎️', desc: 'แข่งรถไปเรื่อยๆ' },
-  { id: 'goldquest', name: 'Gold Quest', emoji: '💰', desc: 'ล่าทองคำ' },
-  { id: 'coop-boss-battle', name: 'Co-op Boss Battle', emoji: '🐉', desc: 'ร่วมมือกันปราบบอส' },
-  { id: 'tower-defense', name: 'Tower Defense', emoji: '🏰', desc: 'ตอบคำถามเพื่อป้องกันฐาน' },
+export const GAME_MODES: { id: GameMode; name: string; desc: string }[] = [
+  { id: 'classic', name: 'Classic', desc: 'ตอบเร็ว ได้แต้มเยอะ' },
+  { id: 'racing', name: 'Racing', desc: 'แข่งรถไปเรื่อยๆ' },
+  { id: 'goldquest', name: 'Gold Quest', desc: 'ล่าทองคำ' },
+  { id: 'coop-boss-battle', name: 'Co-op Boss Battle', desc: 'ร่วมมือกันปราบบอส' },
+  { id: 'tower-defense', name: 'Tower Defense', desc: 'ตอบคำถามเพื่อป้องกันฐาน' },
 ]
 
 export const MOCK_BANKS: QuestionBank[] = [

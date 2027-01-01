@@ -5,6 +5,7 @@ import Button from '../components/Button'
 import { confirmDanger, useToast } from '../components/Toast'
 import { deleteHomework, getHomeworks } from '../utils/homework'
 import type { Homework } from '../types'
+import Icon from '../components/Icon'
 
 type HomeworkFilter = 'all' | 'active' | 'expired'
 
@@ -83,9 +84,9 @@ export default function Assignments() {
         <h1 className="h1 assignment-title">Homework <span aria-hidden="true">ⓘ</span></h1>
         {homeworks.length === 0 ? (
           <div className="assignment-empty">
-            <div className="assignment-empty-art" aria-hidden="true">🧸📚💻</div>
+            <div className="assignment-empty-art" aria-hidden="true"><Icon name="backpack" /> <Icon name="menu_book" /> <Icon name="computer" /></div>
             <p>Nothing here yet. Create and assign your<br className="desktop-break" /> first homework to get started.</p>
-            <Button variant="cyan" onClick={() => navigate('/banks')}>📚 Discover Sets</Button>
+            <Button variant="cyan" onClick={() => navigate('/banks')}><Icon name="menu_book" /> Discover Sets</Button>
             <button className="assignment-help-link" onClick={() => navigate('/banks')}>Learn how to assign homework</button>
           </div>
         ) : (
@@ -101,7 +102,7 @@ export default function Assignments() {
               </label>
               <div className="assignment-actions">
                 <Button variant="secondary" size="sm" onClick={refresh}>⟳ Update</Button>
-                <Button variant="secondary" size="sm" disabled={selected.length === 0} onClick={deleteSelected}>▤ Delete</Button>
+                <Button variant="secondary" size="sm" disabled={selected.length === 0} onClick={deleteSelected}><Icon name="delete" /> Delete</Button>
               </div>
             </div>
             {filtered.length === 0 ? (
@@ -127,13 +128,13 @@ export default function Assignments() {
                           <td><input aria-label={`Select ${homework.title}`} type="checkbox" checked={selected.includes(homework.id)} onChange={() => toggleSelected(homework.id)} /></td>
                           <td>
                             <button className="assignment-title-link" onClick={() => navigate(`/homework/${homework.id}`)}>
-                              <span className="assignment-document-icon" aria-hidden="true">▤</span>
+                              <span className="assignment-document-icon" aria-hidden="true"><Icon name="description" /></span>
                               {homework.title}
                             </button>
                           </td>
-                          <td>👥 {homework.submissions.length}</td>
-                          <td>✓ {formatGoal(homework)}</td>
-                          <td><span className="assignment-status" style={{ backgroundColor: status.color }}>▣ {status.label}</span></td>
+                          <td><Icon name="group" /> {homework.submissions.length}</td>
+                          <td><Icon name="check" /> {formatGoal(homework)}</td>
+                          <td><span className="assignment-status" style={{ backgroundColor: status.color }}><Icon name="schedule" /> {status.label}</span></td>
                           <td className="assignment-menu-cell">
                             <button className="assignment-more" aria-label={`Actions for ${homework.title}`} onClick={() => setOpenMenuId(openMenuId === homework.id ? null : homework.id)}>•••</button>
                             {openMenuId === homework.id && (

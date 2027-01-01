@@ -21,6 +21,7 @@ import { useStageScale } from '../game/useStageScale'
 import BossBar from '../live/BossBar'
 import BossOutcome from '../live/BossOutcome'
 import { bossSceneState, type Boss } from '../live/boss'
+import Icon from '../components/Icon'
 
 interface Current {
   question: LiveQuestion
@@ -253,11 +254,11 @@ export default function LiveHost() {
         )}
         actions={(
           <button type="button" className="hs-btn is-green is-start" disabled={busy || connected.length === 0} onClick={() => { void start() }}>
-            ▶ เริ่มเกม
+            <Icon name="play_arrow" /> เริ่มเกม
           </button>
         )}
       >
-        <div><span className="hs-pill">👥 ผู้เล่น {connected.length} คน</span></div>
+        <div><span className="hs-pill"><Icon name="group" /> ผู้เล่น {connected.length} คน</span></div>
         <LobbyPlayers players={connected} onKick={(player) => { void run(() => kickPlayer(code, player.room_player_id)) }} />
       </HostScreen>
     )
@@ -276,7 +277,7 @@ export default function LiveHost() {
 
   const finishButton = (
     <button type="button" className="hs-btn is-green" disabled={busy} onClick={() => { void run(() => finishGame(code)) }}>
-      🏁 จบเกม
+      <Icon name="sports_score" /> จบเกม
     </button>
   )
   const total = questions.length
@@ -285,8 +286,8 @@ export default function LiveHost() {
       <small>ห้อง {code} · ผู้เล่น {connected.length} คน</small>
       <div className="hs-big">
         {mode === 'classic' ? `ข้อ ${current?.question.question_order ?? 0}/${total}`
-          : mode === 'racing' ? `🏁 ${total} เมตร`
-            : `⌛ ${clock ? formatClock(gameLeft) : '--:--'}`}
+          : mode === 'racing' ? <><Icon name="sports_score" /> {total} เมตร</>
+            : <><Icon name="hourglass_bottom" /> {clock ? formatClock(gameLeft) : '--:--'}</>}
       </div>
     </div>
   )
@@ -295,7 +296,7 @@ export default function LiveHost() {
     const liveRows = mode === 'tower_defense'
       ? rows.map((row) => ({
           ...row,
-          note: `🏰 ${hps[String(row.room_player_id)] ?? 100} · ระลอก ${waves[String(row.room_player_id)] ?? 0}/10`,
+          note: <><Icon name="castle" /> {hps[String(row.room_player_id)] ?? 100} · ระลอก {waves[String(row.room_player_id)] ?? 0}/10</>,
         }))
       : rows
     return (
@@ -326,12 +327,12 @@ export default function LiveHost() {
         <>
           {autoSeconds !== null && ended && (
             <button type="button" className="hs-btn" onClick={() => setPaused((value) => !value)}>
-              {paused ? '▶ นับต่อ' : '⏸ หยุดก่อน'}
+              <Icon name={paused ? 'play_arrow' : 'pause'} /> {paused ? 'นับต่อ' : 'หยุดก่อน'}
             </button>
           )}
           {next && (
             <button type="button" className="hs-btn" disabled={busy || questionOpen} onClick={() => openQuestion(next)}>
-              {current ? 'ข้อถัดไป →' : 'เปิดข้อแรก'}
+              {current ? <>ข้อถัดไป <Icon name="arrow_forward" /></> : 'เปิดข้อแรก'}
             </button>
           )}
           {finishButton}
@@ -350,7 +351,7 @@ export default function LiveHost() {
       )}
       {autoSeconds !== null && ended && (
         <p className="hs-note">
-          {paused ? '⏸ หยุดอยู่' : nextIn !== null && `${next ? 'ข้อถัดไป' : 'จบเกม'}ใน ${Math.max(0, nextIn)} วินาที`}
+          {paused ? <><Icon name="pause" /> หยุดอยู่</> : nextIn !== null && `${next ? 'ข้อถัดไป' : 'จบเกม'}ใน ${Math.max(0, nextIn)} วินาที`}
         </p>
       )}
       {board.length > 0 && <HostBoard players={players} rows={board} />}

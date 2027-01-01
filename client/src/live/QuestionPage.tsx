@@ -1,13 +1,15 @@
 import { assetUrl } from '../api/http'
 import type { LiveQuestion } from '../api/rooms'
+import Icon from '../components/Icon'
+import type { ReactNode } from 'react'
 
 interface Props {
   question: Pick<LiveQuestion, 'question_text' | 'image_url' | 'options' | 'time_limit'>
   timeLeft: number
   /** ข้อความมุมขวาบน เช่น ทองและเวลาเกม */
-  status: string
+  status: ReactNode
   /** ป้ายเล็กใต้แถบบน เช่น ข้อที่เท่าไร หรือเลือดบอส */
-  chips?: string[]
+  chips?: ReactNode[]
   selected?: string
   /** ข้อที่ถูก ส่งมาเมื่อตอบผิดและครูเปิดเฉลยไว้ */
   correct?: string
@@ -26,7 +28,7 @@ export default function QuestionPage({ question, timeLeft, status, chips = [], s
   return (
     <div className="qp">
       <div className="qp-bar">
-        <span className={`qp-timer${timeLeft <= 5 ? ' is-low' : ''}`}>⏱ {timeLeft}s</span>
+        <span className={`qp-timer${timeLeft <= 5 ? ' is-low' : ''}`}><Icon name="timer" /> {timeLeft}s</span>
         <span className="qp-status">{status}</span>
       </div>
       <div className="qp-progress">
@@ -35,7 +37,7 @@ export default function QuestionPage({ question, timeLeft, status, chips = [], s
 
       {chips.length > 0 && (
         <div className="qp-chips">
-          {chips.map((chip) => <span key={chip}>{chip}</span>)}
+          {chips.map((chip, index) => <span key={index}>{chip}</span>)}
         </div>
       )}
 

@@ -5,6 +5,7 @@ import { ApiError, errorMessage } from '../api/http'
 import { downloadTemplate, importAsNewSet, importQuestions } from '../api/library'
 import { Dialog } from '../admin/shared'
 import '../admin/admin.css'
+import Icon from '../components/Icon'
 
 interface Props {
   sets: { id: string; title: string }[]
@@ -44,7 +45,7 @@ export default function ImportDialog({ sets, onClose, onImported }: Props) {
     <Dialog title="นำเข้าคำถามจาก Excel" onClose={onClose}>
       <p className="muted">รองรับ .xlsx และ .csv ไม่เกิน 1 MB</p>
       <Button variant="light" size="sm" onClick={() => downloadTemplate().catch((problem) => toast(errorMessage(problem), 'error'))}>
-        ⬇ ดาวน์โหลดไฟล์ตัวอย่าง
+        <Icon name="download" /> ดาวน์โหลดไฟล์ตัวอย่าง
       </Button>
 
       <label className="h3" htmlFor="import-target" style={{ display: 'block', marginTop: 14 }}>นำเข้าไปที่</label>

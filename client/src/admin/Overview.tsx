@@ -1,6 +1,7 @@
 import Button from '../components/Button'
 import { getStats, type Stats } from '../api/admin'
 import { LoadState, MODE_LABELS, useLoad } from './shared'
+import Icon from '../components/Icon'
 
 const dayLabel = (date: string) =>
   new Date(`${date}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
@@ -59,7 +60,7 @@ export default function Overview() {
     <>
       <div className="admin-toolbar">
         <h1 className="h2">ภาพรวมระบบ</h1>
-        <Button variant="light" size="sm" onClick={reload}>↻ รีเฟรช</Button>
+        <Button variant="light" size="sm" onClick={reload}><Icon name="refresh" /> รีเฟรช</Button>
       </div>
       <LoadState data={data} error={error} />
       {data && (

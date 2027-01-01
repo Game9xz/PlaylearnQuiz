@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
+import Icon from './Icon'
 
 interface ShellProps {
-  title: string
+  title: ReactNode
   children: ReactNode
 }
 
@@ -47,9 +48,9 @@ export default function Shell({ title, children }: ShellProps) {
             <div className="news-drawer-content">
               <article className="news-welcome-card">
                 <div className="news-welcome-art">
-                  <span className="news-welcome-sparkle" aria-hidden="true">✨</span>
+                  <span className="news-welcome-sparkle" aria-hidden="true"><Icon name="auto_awesome" /></span>
                   <img src="/game-art/fox.svg" alt="มาสคอตสุนัขจิ้งจอกของ PlayLearn" />
-                  <span className="news-welcome-sparkle second" aria-hidden="true">⭐</span>
+                  <span className="news-welcome-sparkle second" aria-hidden="true"><Icon name="star" /></span>
                 </div>
                 <span className="news-welcome-tag">เริ่มต้นใช้งานครั้งแรก</span>
                 <h3>ยินดีต้อนรับสู่ PlayLearn!</h3>

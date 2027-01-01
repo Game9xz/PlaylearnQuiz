@@ -5,6 +5,7 @@ import { useToast } from '../components/Toast'
 import { joinRoom } from '../api/rooms'
 import { errorMessage } from '../api/http'
 import { PLAYER_SESSION_KEY } from './LivePlay'
+import Icon from '../components/Icon'
 
 export default function Join() {
   const navigate = useNavigate()
@@ -42,7 +43,7 @@ export default function Join() {
       </nav>
       <div className="join-page-content" style={{ flex: 1, padding: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="signup-card join-room-card" style={{ maxWidth: 480 }}>
-          <h1 className="h1">🔑 Join A Room</h1>
+          <h1 className="h1"><Icon name="key" /> Join A Room</h1>
           <div style={{
             background: '#fff', border: '3px solid var(--cyan)', borderRadius: 14,
             display: 'flex', padding: 6, margin: '16px 0',
@@ -57,7 +58,7 @@ export default function Join() {
             <button type="button" onClick={() => { void enter() }} style={{
               background: 'var(--cyan)', color: '#fff', border: 'none',
               width: 52, height: 52, borderRadius: 10, fontSize: 22, cursor: 'pointer',
-            }}>🔍</button>
+            }}><Icon name="search" /></button>
           </div>
           <div className="panel" style={{ padding: 14, marginBottom: 16 }}>
             <label className="h3" style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>PLAYER NAME</label>
@@ -70,7 +71,7 @@ export default function Join() {
               style={{ border: 'none', background: 'transparent', padding: 0, fontSize: 16, fontWeight: 700 }}
             />
           </div>
-          <Button variant="pink" size="lg" block disabled={busy} onClick={() => { void enter() }}>🚪 เข้าห้อง</Button>
+          <Button variant="pink" size="lg" block disabled={busy} onClick={() => { void enter() }}><Icon name="meeting_room" /> เข้าห้อง</Button>
           <p className="muted" style={{ textAlign: 'center', marginTop: 12 }}>
             กรอกรหัสห้องที่ได้รับจากโฮสต์
           </p>

@@ -9,6 +9,7 @@ import { getQuestionBanks, saveQuestionBank, saveServerBank, usesServerBanks } f
 import { validateBank } from '../api/questionSets'
 import { errorMessage } from '../api/http'
 import type { Question, QuestionBank, QuestionType } from '../types'
+import Icon from '../components/Icon'
 
 function makeId() {
   return Math.random().toString(36).slice(2, 10)
@@ -244,7 +245,7 @@ export default function BankEditor() {
         setSaving(false)
         return
       }
-      toast('บันทึกชุดคำถามสำเร็จ! ✅')
+      toast('บันทึกชุดคำถามสำเร็จ!')
       navigate('/banks')
       return
     }
@@ -258,7 +259,7 @@ export default function BankEditor() {
       }
       return
     }
-    toast('บันทึกชุดคำถามสำเร็จ! ✅')
+    toast('บันทึกชุดคำถามสำเร็จ!')
     navigate('/banks')
   }
 
@@ -282,13 +283,13 @@ export default function BankEditor() {
                       onClick={removeCover}
                       title="ลบรูปหน้าปก"
                     >
-                      ✕
+                      <Icon name="close" />
                     </button>
                   )}
                 </div>
               )}
               <label className="cover-upload-btn">
-                <span style={{ fontSize: 22 }}>🖼️</span>
+                <span style={{ fontSize: 22 }}><Icon name="image" /></span>
                 <span>{isImageCover ? 'เปลี่ยนรูป' : 'เพิ่มรูปหน้าปก'}</span>
                 <span style={{ fontSize: 11, opacity: 0.7 }}>(jpg, png สูงสุด 5MB)</span>
                 <input
@@ -370,7 +371,7 @@ export default function BankEditor() {
                 </div>
               )}
               <label className="question-image-upload">
-                <span>{q.image ? '🖼️ เปลี่ยนรูปประกอบ' : '🖼️ เพิ่มรูปประกอบคำถาม'}</span>
+                <span><Icon name="image" /> {q.image ? 'เปลี่ยนรูปประกอบ' : 'เพิ่มรูปประกอบคำถาม'}</span>
                 <small>JPG, PNG หรือภาพอื่น ๆ · ไม่เกิน 12MB</small>
                 <input
                   type="file"
@@ -380,7 +381,7 @@ export default function BankEditor() {
               </label>
             </div>
             <div className="row-between" style={{ marginBottom: 14 }}>
-              <label className="h3" style={{ margin: 0 }}>⏱️ เวลา (วินาที)</label>
+              <label className="h3" style={{ margin: 0 }}><Icon name="timer" /> เวลา (วินาที)</label>
               <input
                 type="number"
                 min={5}
@@ -396,7 +397,7 @@ export default function BankEditor() {
                 className={`type-toggle ${(q.type ?? 'multiple-choice') === 'multiple-choice' ? 'active' : ''}`}
                 onClick={() => changeQuestionType(q.id, 'multiple-choice')}
               >
-                🔘 เลือกตอบ
+                <Icon name="radio_button_checked" /> เลือกตอบ
               </button>
               {!online && (
                 <button
@@ -404,7 +405,7 @@ export default function BankEditor() {
                   className={`type-toggle ${q.type === 'fill-blank' ? 'active' : ''}`}
                   onClick={() => changeQuestionType(q.id, 'fill-blank')}
                 >
-                  ✏️ เติมคำในช่องว่าง
+                  <Icon name="edit" /> เติมคำในช่องว่าง
                 </button>
               )}
             </div>
@@ -434,7 +435,7 @@ export default function BankEditor() {
                       placeholder="ตัวเลือก..."
                       style={{ border: 'none', background: 'transparent', padding: 0, minHeight: 0 }}
                     />
-                    {a.correct && <span style={{ fontSize: 12, color: 'var(--green-deep)' }}>✓ ถูก</span>}
+                    {a.correct && <span style={{ fontSize: 12, color: 'var(--green-deep)' }}><Icon name="check" /> ถูก</span>}
                   </div>
                 ))}
               </div>
@@ -444,7 +445,7 @@ export default function BankEditor() {
 
         <div className="row" style={{ gap: 12, justifyContent: 'flex-end' }}>
           <Button variant="light" onClick={() => navigate('/banks')}>ยกเลิก</Button>
-          <Button variant="primary" onClick={() => { void save() }} disabled={saving}>💾 {saving ? 'กำลังบันทึก...' : 'บันทึก'}</Button>
+          <Button variant="primary" onClick={() => { void save() }} disabled={saving}><Icon name="save" /> {saving ? 'กำลังบันทึก...' : 'บันทึก'}</Button>
         </div>
       </div>
       {cropSrc && (

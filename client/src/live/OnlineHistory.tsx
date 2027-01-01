@@ -5,6 +5,7 @@ import { errorMessage } from '../api/http'
 import { getServerHistory, type ServerGame } from '../api/history'
 import { MODE_LABELS } from '../admin/shared'
 import { LOGOS } from './HostScreen'
+import Icon from '../components/Icon'
 
 export const gameDate = (value: string) => new Date(value).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -39,9 +40,9 @@ export default function OnlineHistory() {
               <tr key={game.room_code} onClick={() => navigate(`/history/${game.room_code}`)}>
                 <td><img src={`/game-art/gamemode/${LOGOS[game.game_mode]}.png`} alt={MODE_LABELS[game.game_mode] ?? game.game_mode} /></td>
                 <td>{game.set_title}</td>
-                <td>👥 {game.total_players}</td>
+                <td><Icon name="group" /> {game.total_players}</td>
                 <td><span className="hy-date">{gameDate(game.started_at)}</span></td>
-                <td className="hy-go"><Link to={`/history/${game.room_code}`} onClick={(event) => event.stopPropagation()}>ดูรายละเอียด ›</Link></td>
+                <td className="hy-go"><Link to={`/history/${game.room_code}`} onClick={(event) => event.stopPropagation()}>ดูรายละเอียด <Icon name="chevron_right" /></Link></td>
               </tr>
             ))}
           </tbody>

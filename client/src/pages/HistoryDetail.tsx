@@ -9,6 +9,8 @@ import { avatarSrc } from '../live/avatars'
 import { LOGOS } from '../live/HostScreen'
 import { gameDate } from '../live/OnlineHistory'
 import { scoreUnit } from '../live/units'
+import Icon from '../components/Icon'
+import type { ReactNode } from 'react'
 
 const percent = (part: number, total: number) => (total ? Math.round((part * 100) / total) : 0)
 
@@ -58,7 +60,7 @@ export default function HistoryDetail() {
   const correct = report?.players.reduce((sum, p) => sum + p.correct, 0) ?? 0
   const incorrect = report?.players.reduce((sum, p) => sum + p.incorrect, 0) ?? 0
   const accuracy = percent(correct, correct + incorrect)
-  const stat = (label: string, value: string | number, icon?: string, color?: string) => (
+  const stat = (label: string, value: string | number, icon?: ReactNode, color?: string) => (
     <div className={icon ? 'panel hy-stat' : 'panel hy-stat is-wide'}>
       {icon && <i style={{ background: color }} aria-hidden="true">{icon}</i>}
       <div><small>{label}</small><strong>{value}</strong></div>
@@ -68,7 +70,7 @@ export default function HistoryDetail() {
   return (
     <Shell title="History">
       <div className="hy-detail">
-        <Link className="hy-back" to="/history">← กลับไป History</Link>
+        <Link className="hy-back" to="/history"><Icon name="arrow_back" /> กลับไป History</Link>
         {error && <div className="panel" role="alert">{error}</div>}
         {!error && !report && <div className="panel">กำลังโหลด...</div>}
         {report && (
@@ -86,16 +88,16 @@ export default function HistoryDetail() {
               </div>
               <div className="hy-stats">
                 {stat('วันที่', gameDate(report.started_at))}
-                {stat('ตอบถูก', correct, '✓', '#2fbf6b')}
-                {stat('ตอบผิด', incorrect, '✗', '#e0565b')}
-                {stat('ผู้เล่น', report.players.length, '👥', '#8e63ff')}
+                {stat('ตอบถูก', correct, <Icon name="check" />, '#2fbf6b')}
+                {stat('ตอบผิด', incorrect, <Icon name="close" />, '#e0565b')}
+                {stat('ผู้เล่น', report.players.length, <Icon name="group" />, '#8e63ff')}
                 {stat('คำตอบทั้งหมด', correct + incorrect, '?', '#19b5c9')}
-                <button type="button" className="hy-delete" disabled={deleting} onClick={() => { void remove() }}>🗑 ลบ</button>
-                <button type="button" className="hy-download" disabled={downloading} onClick={() => { void download() }}>⬇ ดาวน์โหลด Excel</button>
+                <button type="button" className="hy-delete" disabled={deleting} onClick={() => { void remove() }}><Icon name="delete" /> ลบ</button>
+                <button type="button" className="hy-download" disabled={downloading} onClick={() => { void download() }}><Icon name="download" /> ดาวน์โหลด Excel</button>
               </div>
             </div>
             <div className="panel hy-card">
-              <h2 className="h2">🏆 Leaderboard</h2>
+              <h2 className="h2"><Icon name="trophy" /> Leaderboard</h2>
               <table className="hy-table">
                 <thead>
                   <tr><th>อันดับ</th><th>นักเรียน</th><th>ความแม่นยำ</th><th>{scoreUnit(report.game_mode) ?? 'คะแนน'}</th></tr>
@@ -111,8 +113,8 @@ export default function HistoryDetail() {
                           <div className="hy-acc">
                             <b>{rate}%</b>
                             <div className="hy-bar">
-                              {player.correct > 0 && <span className="is-ok" style={{ width: `${rate}%` }}>✓ {player.correct}</span>}
-                              {player.incorrect > 0 && <span className="is-no" style={{ width: `${100 - rate}%` }}>✗ {player.incorrect}</span>}
+                              {player.correct > 0 && <span className="is-ok" style={{ width: `${rate}%` }}><Icon name="check" /> {player.correct}</span>}
+                              {player.incorrect > 0 && <span className="is-no" style={{ width: `${100 - rate}%` }}><Icon name="close" /> {player.incorrect}</span>}
                             </div>
                           </div>
                         </td>

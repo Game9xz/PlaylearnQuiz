@@ -23,7 +23,7 @@ function guessIcon(message: string): SweetAlertIcon {
   if (/กรุณา|ต้อง|ยังไม่|ขนาด|อยู่ระหว่างพัฒนา|ถูกปิด|รหัสห้องมี/.test(message)) return 'warning'
   // ข้อความภาษาอังกฤษล้วนคือ error ที่ส่งมาจาก server
   if (/ไม่|ผิด|ถูกระงับ|ถูกใช้|เต็ม|^[A-Za-z]/.test(message)) return 'error'
-  if (/สำเร็จ|เรียบร้อย|แล้ว|✅|🎉|🎁/.test(message)) return 'success'
+  if (/สำเร็จ|เรียบร้อย|แล้ว/.test(message)) return 'success'
   return 'info'
 }
 

@@ -1,10 +1,11 @@
 import { Link, Navigate, useParams } from 'react-router-dom'
 import Shell from '../components/Shell'
+import Icon from '../components/Icon'
 
 const DOCUMENTS = {
   'privacy-policy': {
     title: 'Privacy Policy',
-    icon: '🔒',
+    icon: 'lock',
     intro: 'นโยบายนี้อธิบายว่า PlayLearn จัดเก็บและใช้ข้อมูลอย่างไรในเวอร์ชันปัจจุบัน',
     sections: [
       {
@@ -53,7 +54,7 @@ const DOCUMENTS = {
   },
   'terms-of-service': {
     title: 'Terms of Service',
-    icon: '📋',
+    icon: 'gavel',
     intro: 'ข้อกำหนดนี้ช่วยให้ทุกคนใช้ PlayLearn เพื่อการเรียนรู้และเล่นเกมได้อย่างเหมาะสม',
     sections: [
       {
@@ -110,7 +111,7 @@ export default function LegalPage() {
     <Shell title={document.title}>
       <div className="legal-document">
         <header className="panel legal-document-header">
-          <span className="legal-document-icon" aria-hidden="true">{document.icon}</span>
+          <span className="legal-document-icon" aria-hidden="true"><Icon name={document.icon} /></span>
           <div>
             <p className="legal-document-brand">PlayLearn</p>
             <h1>{document.title}</h1>
@@ -130,7 +131,7 @@ export default function LegalPage() {
               )}
             </section>
           ))}
-          <Link className="legal-document-back" to="/settings">← กลับไป Settings</Link>
+          <Link className="legal-document-back" to="/settings"><Icon name="arrow_back" /> กลับไป Settings</Link>
         </article>
       </div>
     </Shell>

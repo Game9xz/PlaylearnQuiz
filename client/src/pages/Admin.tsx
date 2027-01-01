@@ -5,12 +5,13 @@ import Teachers from '../admin/Teachers'
 import QuestionSets from '../admin/QuestionSets'
 import Rooms from '../admin/Rooms'
 import '../admin/admin.css'
+import Icon from '../components/Icon'
 
 const TABS = [
-  { id: 'overview', icon: '📊', label: 'ภาพรวม', Page: Overview },
-  { id: 'teachers', icon: '👩‍🏫', label: 'User', Page: Teachers },
-  { id: 'sets', icon: '☰', label: 'ชุดคำถาม', Page: QuestionSets },
-  { id: 'rooms', icon: '▶', label: 'ห้องเกม', Page: Rooms },
+  { id: 'overview', icon: 'bar_chart', label: 'ภาพรวม', Page: Overview },
+  { id: 'teachers', icon: 'group', label: 'User', Page: Teachers },
+  { id: 'sets', icon: 'library_books', label: 'ชุดคำถาม', Page: QuestionSets },
+  { id: 'rooms', icon: 'sports_esports', label: 'ห้องเกม', Page: Rooms },
 ]
 
 /** หน้า super admin สิทธิ์จริงตรวจที่ server ทุก request */
@@ -34,19 +35,19 @@ export default function Admin() {
         <nav className="sidebar-nav" aria-label="เมนูผู้ดูแล">
           {TABS.map((item) => (
             <NavLink key={item.id} to={`/admin/${item.id}`} className={`sidebar-item ${item.id === tab ? 'active' : ''}`}>
-              <span className="sidebar-item-icon">{item.icon}</span>
+              <span className="sidebar-item-icon"><Icon name={item.icon} /></span>
               <span>{item.label}</span>
             </NavLink>
           ))}
           {/* แถบล่างบนมือถือซ่อน footer จึงต้องมีปุ่มออกจากระบบในเมนูด้วย */}
           <button type="button" className="sidebar-item admin-logout-mobile" onClick={signOut}>
-            <span className="sidebar-item-icon">🚪</span>
+            <span className="sidebar-item-icon"><Icon name="logout" /></span>
             <span>ออกจากระบบ</span>
           </button>
         </nav>
         <div className="sidebar-footer">
           <button type="button" className="sidebar-item admin-logout" onClick={signOut}>
-            <span className="sidebar-item-icon">🚪</span>
+            <span className="sidebar-item-icon"><Icon name="logout" /></span>
             <span>ออกจากระบบ</span>
           </button>
           <div className="sidebar-user-info">{user.name}</div>

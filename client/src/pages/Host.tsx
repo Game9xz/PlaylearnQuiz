@@ -8,6 +8,7 @@ import { createRoom as createServerRoom } from '../api/rooms'
 import { errorMessage } from '../api/http'
 import { useToast } from '../components/Toast'
 import type { GameMode } from '../types'
+import Icon from '../components/Icon'
 
 const GAME_MINUTES = [3, 5, 7, 10]
 const NEXT_SECONDS = [3, 5, 7, 10]
@@ -95,7 +96,7 @@ export default function Host() {
     return (
       <Shell title="สร้างห้องเล่น">
         <div className="panel" style={{ textAlign: "center", padding: 48 }}>
-          <h2 className="h2">📚 เลือกชุดคำถามก่อน</h2>
+          <h2 className="h2"><Icon name="menu_book" /> เลือกชุดคำถามก่อน</h2>
           <p className="muted">ไปที่ชุดคำถาม แล้วกดปุ่ม Host ของชุดที่จะเล่น</p>
           <Button variant="green" size="lg" onClick={() => navigate("/banks")}>ไปเลือกชุดคำถาม</Button>
         </div>
@@ -124,7 +125,7 @@ export default function Host() {
                 ))}
               </div>
               <button type="button" className="mode-picker-back" onClick={() => navigate('/banks')}>
-                ← กลับไปเลือกชุดคำถาม
+                <Icon name="arrow_back" /> กลับไปเลือกชุดคำถาม
               </button>
             </section>
 
@@ -145,7 +146,7 @@ export default function Host() {
                 disabled={!bank || bank.questions.length === 0}
                 onClick={() => setStep('settings')}
               >
-                ⚙️ ตั้งค่าเกมต่อ
+                <Icon name="settings" /> ตั้งค่าเกมต่อ
               </Button>
             </aside>
           </div>
@@ -264,7 +265,7 @@ export default function Host() {
               </section>
 
               <div className="host-settings-footer">
-                <Button variant="light" onClick={() => setStep('select')}>← กลับไปเลือกเกม</Button>
+                <Button variant="light" onClick={() => setStep('select')}><Icon name="arrow_back" /> กลับไปเลือกเกม</Button>
                 <button type="button" className="host-settings-reset" onClick={resetSettings}>Reset to Defaults</button>
               </div>
             </div>

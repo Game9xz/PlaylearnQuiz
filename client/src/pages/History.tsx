@@ -12,6 +12,7 @@ import {
 } from '../utils/history'
 import OnlineHistory from '../live/OnlineHistory'
 import { usesServerBanks } from '../utils/questionBanks'
+import Icon from '../components/Icon'
 
 function formatDuration(seconds = 0): string {
   const minutes = Math.floor(seconds / 60)
@@ -47,9 +48,9 @@ export default function History() {
         {online && <OnlineHistory />}
         {entries.length === 0 ? (
           !online && <div className="assignment-empty history-empty">
-            <div className="history-empty-art" aria-hidden="true"><span>📊</span><span>🦒</span></div>
+            <div className="history-empty-art" aria-hidden="true"><span><Icon name="bar_chart" /></span><span><Icon name="inbox" /></span></div>
             <p>ยังไม่มีประวัติการเล่น</p>
-            <Button variant="cyan" onClick={() => navigate('/banks')}>◉ Discover Sets</Button>
+            <Button variant="cyan" onClick={() => navigate('/banks')}><Icon name="explore" /> Discover Sets</Button>
           </div>
         ) : (
           <div className="panel assignment-table-wrap history-table-wrap">
@@ -72,10 +73,10 @@ export default function History() {
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td>🎮 {entry.bankTitle ?? entry.title}</td>
+                    <td><Icon name="sports_esports" /> {entry.bankTitle ?? entry.title}</td>
                     <td>{entry.mode}</td>
                     <td>{entry.code}</td>
-                    <td>👥 {entry.playerCount}</td>
+                    <td><Icon name="group" /> {entry.playerCount}</td>
                     <td>{formatDuration(entry.durationSeconds)}</td>
                     <td>{new Date(entry.endedAt ?? entry.playedAt).toLocaleString()}</td>
                     <td>
@@ -102,8 +103,8 @@ export default function History() {
                     </p>
                   </div>
                   <div className="history-export-actions">
-                    <Button size="sm" variant="secondary" onClick={() => exportGameHistoryJson(selected)}>⬇ JSON</Button>
-                    <Button size="sm" variant="secondary" onClick={() => exportGameHistoryCsv(selected)}>⬇ CSV</Button>
+                    <Button size="sm" variant="secondary" onClick={() => exportGameHistoryJson(selected)}><Icon name="download" /> JSON</Button>
+                    <Button size="sm" variant="secondary" onClick={() => exportGameHistoryCsv(selected)}><Icon name="download" /> CSV</Button>
                   </div>
                 </div>
 
@@ -114,14 +115,14 @@ export default function History() {
                   <div className="history-summary-card"><span>เวลาเล่น</span><strong>{formatDuration(selected.durationSeconds)}</strong></div>
                 </div>
 
-                <h3 className="history-section-title">👥 ข้อมูลผู้เล่น</h3>
+                <h3 className="history-section-title"><Icon name="group" /> ข้อมูลผู้เล่น</h3>
                 {selected.players.length === 0 ? (
                   <p className="muted">ไม่มีข้อมูลผู้เล่น</p>
                 ) : (
                   <div className="history-player-grid">
                     {selected.players.map((player) => (
                       <div className="history-player-card" key={player.id}>
-                        <span className="history-player-avatar">{player.avatar}</span>
+                        <span className="history-player-avatar"><Icon name="person" /></span>
                         <div>
                           <strong>{player.name}</strong>
                           <div className="muted">คะแนน {player.score} · ตอบถูก {player.correctAnswers}/{player.totalAnswered}</div>
@@ -131,7 +132,7 @@ export default function History() {
                   </div>
                 )}
 
-                <h3 className="history-section-title">❓ ชุดคำถามและคำตอบ</h3>
+                <h3 className="history-section-title"><Icon name="help" /> ชุดคำถามและคำตอบ</h3>
                 {selected.questions.length === 0 ? (
                   <p className="muted">ไม่มีข้อมูลชุดคำถามในรายการนี้</p>
                 ) : (
@@ -146,7 +147,7 @@ export default function History() {
                           </div>
                           <p>{question.text}</p>
                           <div className="history-answer-options">
-                            {question.answers.map((answer) => <span key={answer.id}>{answer.correct ? '✅' : '•'} {answer.text}</span>)}
+                            {question.answers.map((answer) => <span key={answer.id}>{answer.correct ? <Icon name="check_circle" /> : '•'} {answer.text}</span>)}
                           </div>
                           {answers.length > 0 ? (
                             <div className="history-player-answers">
