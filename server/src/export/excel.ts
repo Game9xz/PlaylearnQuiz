@@ -104,7 +104,7 @@ function groupBy(answers: ReportAnswer[], key: keyof ReportAnswer) {
   return groups;
 }
 
-const formatDate = (date: Date) =>
+export const formatDate = (date: Date) =>
   date.toLocaleString("th-TH", {
     timeZone: "Asia/Bangkok",
     dateStyle: "medium",
@@ -119,7 +119,7 @@ interface Column {
   format?: string;
 }
 
-function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Column[]) {
+export function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Column[]) {
   const sheet = workbook.addWorksheet(name, {
     pageSetup: { orientation: "landscape", fitToPage: true, fitToHeight: 0 },
   });
@@ -131,7 +131,7 @@ function addSheet(workbook: ExcelJS.Workbook, name: string, columns: Column[]) {
   return sheet;
 }
 
-function addTitle(sheet: ExcelJS.Worksheet, text: string, lastColumn: number) {
+export function addTitle(sheet: ExcelJS.Worksheet, text: string, lastColumn: number) {
   sheet.mergeCells(1, 1, 1, lastColumn);
 
   const cell = sheet.getCell(1, 1);
@@ -177,7 +177,7 @@ function addCard(
   sheet.getRow(row + 1).height = 30;
 }
 
-function addHeader(
+export function addHeader(
   sheet: ExcelJS.Worksheet,
   rowNumber: number,
   columns: Column[],
@@ -200,7 +200,7 @@ function addHeader(
 }
 
 // ใส่หนึ่งแถว ค่าว่าง (null) แสดงเป็น — บนพื้นเทาตามคอลัมน์
-function addDataRow(
+export function addDataRow(
   sheet: ExcelJS.Worksheet,
   rowNumber: number,
   columns: Column[],

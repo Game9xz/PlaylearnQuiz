@@ -47,3 +47,6 @@ export const registerLimiter = limit(60, 200);
 
 // นักเรียนทั้งห้องมักใช้ IP เดียวกัน จึงต้องเผื่อไว้สำหรับ 150 คน
 export const joinLimiter = limit(10, 600);
+
+// ทำการบ้านยิงข้อละ 2 คำขอ เผื่อทั้งห้องทำพร้อมกันจาก IP เดียว
+export const homeworkLimiter = limit(10, 6000);

@@ -197,7 +197,10 @@ export async function deleteUser(data: {
        WHERE s.user_id = $1 AND q.image_url IS NOT NULL
        UNION ALL
        SELECT cover_url FROM question_sets
-       WHERE user_id = $1 AND cover_url IS NOT NULL`,
+       WHERE user_id = $1 AND cover_url IS NOT NULL
+       UNION ALL
+       SELECT item->>'image_url' FROM homeworks, jsonb_array_elements(questions) AS item
+       WHERE user_id = $1 AND item->>'image_url' IS NOT NULL`,
       [data.userId],
     );
 

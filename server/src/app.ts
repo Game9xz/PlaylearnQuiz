@@ -8,6 +8,7 @@ import adminRoutes from "./admin/admin.routes";
 import exportRoutes from "./routes/export.routes";
 import importRoutes from "./import/import.routes";
 import imageRoutes from "./routes/image.routes";
+import homeworkRoutes from "./routes/homework.routes";
 import { UPLOAD_DIR } from "./images/image.storage";
 import { corsOrigin } from "./config/security";
 
@@ -38,6 +39,7 @@ app.use(
 );
 app.use("/api/rooms", exportRoutes);
 app.use("/api/rooms", roomRoutes);
+app.use("/api/homework", homeworkRoutes);
 app.use("/api/admin", adminRoutes);
 
 app.get("/", (req, res) => {
