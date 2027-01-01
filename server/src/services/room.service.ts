@@ -282,6 +282,54 @@ export async function getRoomPlayers(roomCode: string, hostId: string) {
 
 export type RoomStatus = "waiting" | "in_progress" | "finished";
 
+export const IDLE_ROOM_MINUTES = 30;
+
+// ปิดห้องที่ยังไม่เริ่มเกมภายในเวลาที่กำหนดหลังสร้าง คืนรหัสห้องที่เพิ่งปิด
+// เช็ค status ใน UPDATE เดียว ถ้าครูกดเริ่มพร้อมกันพอดี จะมีฝั่งเดียวที่สำเร็จ
+export async function closeIdleRooms(): Promise<string[]> {
+  const result = await pool.query(
+    `UPDATE rooms
+     SET status = 'finished'
+     WHERE status = 'waiting'
+       AND created_at < NOW() - make_interval(mins => $1)
+     RETURNING room_code`,
+    [IDLE_ROOM_MINUTES],
+  );
+
+  return result.rows.map((row) => row.room_code);
+}
+
+// เกมที่เริ่มแล้วแต่ไม่มีความเคลื่อนไหวเกินเวลาที่กำหนด (ครูทิ้งไป)
+// เฉพาะ classic และ racing โหมดอื่นมีเวลาจำกัด server จบให้เองอยู่แล้ว
+// ความเคลื่อนไหว = เริ่มเกม เปิด/ปิดข้อ ส่งคำตอบ หรือผู้เล่นได้คำถามใหม่ (GREATEST ข้ามค่า NULL)
+export async function findAbandonedGames(): Promise<
+  { room_id: string; room_code: string }[]
+> {
+  const result = await pool.query(
+    `SELECT r.room_id, r.room_code
+     FROM rooms r
+     JOIN game_sessions gs
+       ON gs.room_id = r.room_id AND gs.status = 'in_progress'
+     WHERE r.status = 'in_progress'
+       AND r.game_mode IN ('classic', 'racing')
+       AND GREATEST(
+         gs.started_at,
+         (SELECT MAX(GREATEST(sq.started_at, sq.closed_at))
+            FROM session_questions sq WHERE sq.session_id = gs.session_id),
+         (SELECT MAX(a.answered_at)
+            FROM answers a
+            JOIN session_questions sq
+              ON sq.session_question_id = a.session_question_id
+           WHERE sq.session_id = gs.session_id),
+         (SELECT MAX(ge.created_at)
+            FROM game_events ge WHERE ge.session_id = gs.session_id)
+       ) < NOW() - make_interval(mins => $1)`,
+    [IDLE_ROOM_MINUTES],
+  );
+
+  return result.rows;
+}
+
 // ใช้สำหรับจบเกมเท่านั้น — การเริ่มเกมต้องทำผ่าน startGameSession()
 export async function updateRoomStatus(
   roomCode: string,
