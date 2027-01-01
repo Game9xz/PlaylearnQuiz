@@ -1,148 +1,112 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { confirmDanger, useToast } from '../components/Toast'
-import { deleteHomework, getHomeworks } from '../utils/homework'
-import type { Homework } from '../types'
 import Icon from '../components/Icon'
+import { confirmDanger, useToast } from '../components/Toast'
+import { deleteHomework, listHomeworks, type HomeworkItem } from '../api/homework'
+import { errorMessage } from '../api/http'
+import { usesServerBanks } from '../utils/questionBanks'
 
-type HomeworkFilter = 'all' | 'active' | 'expired'
+type Filter = 'all' | 'active' | 'expired'
 
-function getStatus(homework: Homework): { label: string; color: string; expired: boolean } {
-  const remaining = homework.dueDate - Date.now()
-  if (remaining <= 0) return { label: 'Past due', color: '#c0392b', expired: true }
-  const hours = Math.ceil(remaining / (60 * 60 * 1000))
-  if (hours < 24) return { label: `Due in ${hours} ${hours === 1 ? 'hour' : 'hours'}`, color: '#d34b42', expired: false }
-  const days = Math.ceil(hours / 24)
-  return { label: `Due in ${days} ${days === 1 ? 'day' : 'days'}`, color: '#d34b42', expired: false }
-}
-
-function formatGoal(homework: Homework): string {
-  return `${homework.goalValue} ${homework.goalType === 'correct' ? 'correct' : 'questions'}`
+function getStatus(due: number): { label: string; color: string } {
+  const hours = Math.ceil((due - Date.now()) / (60 * 60 * 1000))
+  if (hours <= 0) return { label: 'หมดเขตแล้ว', color: '#8a8f9e' }
+  return { label: hours < 24 ? `เหลือ ${hours} ชั่วโมง` : `เหลือ ${Math.ceil(hours / 24)} วัน`, color: '#d34b42' }
 }
 
 export default function Assignments() {
   const navigate = useNavigate()
   const { toast } = useToast()
-  const [homeworks, setHomeworks] = useState<Homework[]>([])
-  const [filter, setFilter] = useState<HomeworkFilter>('all')
-  const [selected, setSelected] = useState<string[]>([])
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const teacher = usesServerBanks()
+  const [homeworks, setHomeworks] = useState<HomeworkItem[] | null>(teacher ? null : [])
+  const [error, setError] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
 
-  const refresh = useCallback(() => setHomeworks(getHomeworks()), [])
+  const refresh = useCallback(() => {
+    if (!teacher) return
+    listHomeworks()
+      .then((list) => { setHomeworks(list); setError('') })
+      .catch((problem) => setError(errorMessage(problem)))
+  }, [teacher])
 
-  useEffect(() => {
-    refresh()
-    const intervalId = window.setInterval(refresh, 2000)
-    window.addEventListener('storage', refresh)
-    return () => {
-      window.clearInterval(intervalId)
-      window.removeEventListener('storage', refresh)
+  useEffect(refresh, [refresh])
+
+  const remove = async (id: string) => {
+    if (!(await confirmDanger('ลบการบ้านนี้ถาวร? ผลของนักเรียนจะหายด้วย'))) return
+    try {
+      await deleteHomework(id)
+      toast('ลบการบ้านแล้ว')
+    } catch (problem) {
+      toast(errorMessage(problem), 'error')
     }
-  }, [refresh])
+    refresh()
+  }
 
-  const filtered = useMemo(() => homeworks.filter((homework) => {
+  const filtered = (homeworks ?? []).filter((homework) => {
     if (filter === 'all') return true
-    const expired = homework.dueDate <= Date.now()
+    const expired = new Date(homework.due_at).getTime() <= Date.now()
     return filter === 'expired' ? expired : !expired
-  }), [filter, homeworks])
-
-  const deleteSelected = async () => {
-    if (selected.length === 0) return
-    if (!(await confirmDanger(`ลบการบ้านที่เลือก ${selected.length} รายการ?`))) return
-    selected.forEach(deleteHomework)
-    setSelected([])
-    refresh()
-    toast('ลบการบ้านแล้ว')
-  }
-
-  const deleteOne = async (id: string) => {
-    if (!(await confirmDanger('ลบการบ้านนี้?'))) return
-    deleteHomework(id)
-    setOpenMenuId(null)
-    setSelected((current) => current.filter((item) => item !== id))
-    refresh()
-    toast('ลบการบ้านแล้ว')
-  }
-
-  const toggleSelected = (id: string) => {
-    setSelected((current) => current.includes(id)
-      ? current.filter((item) => item !== id)
-      : [...current, id])
-  }
-
-  const toggleAll = () => {
-    setSelected((current) => current.length === filtered.length
-      ? []
-      : filtered.map((homework) => homework.id))
-  }
+  })
 
   return (
     <Shell title="Homework">
       <div className="assignment-page">
-        <h1 className="h1 assignment-title">Homework <span aria-hidden="true">ⓘ</span></h1>
-        {homeworks.length === 0 ? (
+        {error && <div className="panel" style={{ textAlign: 'center' }}>{error}</div>}
+        {!homeworks ? (
+          !error && <div className="panel" style={{ textAlign: 'center' }}>กำลังโหลด...</div>
+        ) : homeworks.length === 0 ? (
           <div className="assignment-empty">
             <div className="assignment-empty-art" aria-hidden="true"><Icon name="backpack" /> <Icon name="menu_book" /> <Icon name="computer" /></div>
-            <p>Nothing here yet. Create and assign your<br className="desktop-break" /> first homework to get started.</p>
-            <Button variant="cyan" onClick={() => navigate('/banks')}><Icon name="menu_book" /> Discover Sets</Button>
-            <button className="assignment-help-link" onClick={() => navigate('/banks')}>Learn how to assign homework</button>
+            <p>{teacher ? 'ยังไม่มีการบ้าน เลือกชุดคำถามแล้วกด Assign' : 'การสั่งการบ้านใช้ได้เฉพาะบัญชีครู'}</p>
+            {teacher && <Button variant="cyan" onClick={() => navigate('/banks')}><Icon name="menu_book" /> ชุดคำถามของฉัน</Button>}
           </div>
         ) : (
           <>
             <div className="assignment-toolbar">
               <label className="assignment-filter">
-                Filter by:
-                <select value={filter} onChange={(event) => setFilter(event.target.value as HomeworkFilter)}>
-                  <option value="all">All homework</option>
-                  <option value="active">Active</option>
-                  <option value="expired">Past due</option>
+                แสดง:
+                <select value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
+                  <option value="all">ทั้งหมด</option>
+                  <option value="active">ยังเปิดรับ</option>
+                  <option value="expired">หมดเขตแล้ว</option>
                 </select>
               </label>
               <div className="assignment-actions">
-                <Button variant="secondary" size="sm" onClick={refresh}>⟳ Update</Button>
-                <Button variant="secondary" size="sm" disabled={selected.length === 0} onClick={deleteSelected}><Icon name="delete" /> Delete</Button>
+                <Button variant="secondary" size="sm" onClick={refresh}><Icon name="refresh" /> อัปเดต</Button>
               </div>
             </div>
             {filtered.length === 0 ? (
-              <div className="panel assignment-no-results">No homework matches this filter.</div>
+              <div className="panel assignment-no-results">ไม่มีการบ้านในตัวกรองนี้</div>
             ) : (
               <div className="panel assignment-table-wrap">
                 <table className="assignment-table">
                   <thead>
                     <tr>
-                      <th><input aria-label="Select all homework" type="checkbox" checked={selected.length === filtered.length} onChange={toggleAll} /></th>
-                      <th>Homework Title</th>
-                      <th>Total Players</th>
-                      <th>Completion Goal</th>
-                      <th>Status</th>
-                      <th aria-label="Actions" />
+                      <th>ชื่อการบ้าน</th>
+                      <th>นักเรียน</th>
+                      <th>จำนวนข้อ</th>
+                      <th>สถานะ</th>
+                      <th aria-label="ลบ" />
                     </tr>
                   </thead>
                   <tbody>
                     {filtered.map((homework) => {
-                      const status = getStatus(homework)
+                      const status = getStatus(new Date(homework.due_at).getTime())
                       return (
-                        <tr key={homework.id}>
-                          <td><input aria-label={`Select ${homework.title}`} type="checkbox" checked={selected.includes(homework.id)} onChange={() => toggleSelected(homework.id)} /></td>
+                        <tr key={homework.homework_id}>
                           <td>
-                            <button className="assignment-title-link" onClick={() => navigate(`/homework/${homework.id}`)}>
+                            <button className="assignment-title-link" onClick={() => navigate(`/homework/${homework.homework_id}`)}>
                               <span className="assignment-document-icon" aria-hidden="true"><Icon name="description" /></span>
                               {homework.title}
                             </button>
                           </td>
-                          <td><Icon name="group" /> {homework.submissions.length}</td>
-                          <td><Icon name="check" /> {formatGoal(homework)}</td>
+                          <td><Icon name="group" /> {homework.total_players}</td>
+                          <td>{homework.total_questions}</td>
                           <td><span className="assignment-status" style={{ backgroundColor: status.color }}><Icon name="schedule" /> {status.label}</span></td>
-                          <td className="assignment-menu-cell">
-                            <button className="assignment-more" aria-label={`Actions for ${homework.title}`} onClick={() => setOpenMenuId(openMenuId === homework.id ? null : homework.id)}>•••</button>
-                            {openMenuId === homework.id && (
-                              <div className="assignment-menu">
-                                <button onClick={() => navigate(`/homework/${homework.id}`)}>View results</button>
-                                <button onClick={() => deleteOne(homework.id)}>Delete</button>
-                              </div>
-                            )}
+                          <td>
+                            <button className="assignment-more" aria-label={`ลบ ${homework.title}`} onClick={() => { void remove(homework.homework_id) }}><Icon name="delete" /></button>
                           </td>
                         </tr>
                       )

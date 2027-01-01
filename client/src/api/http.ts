@@ -57,6 +57,12 @@ async function request(path: string, options: { method?: string; body?: unknown 
 
 /** ข้อความจาก server ที่ครูมีโอกาสเจอ แสดงเป็นภาษาไทย */
 const THAI_MESSAGES: Record<string, string> = {
+  'Homework not found': 'ไม่พบการบ้าน รหัสไม่ถูกต้องหรือถูกลบแล้ว',
+  'Homework is closed': 'การบ้านนี้ปิดรับแล้ว',
+  'This name is already used in this homework': 'มีคนใช้ชื่อนี้ทำการบ้านแล้ว ใช้ชื่ออื่น หรือทำต่อจากเครื่องเดิม',
+  'Homework is full': 'การบ้านนี้มีผู้ทำเต็มแล้ว',
+  'Question set has no questions': 'ชุดคำถามนี้ยังไม่มีคำถาม',
+  'Too many requests, please try again later': 'ส่งคำขอถี่เกินไป รอสักครู่แล้วลองใหม่',
   'Account is suspended': 'บัญชีนี้ถูกระงับ',
   'User has a game in progress': 'ผู้ใช้กำลังมีเกมที่เล่นอยู่ ให้ปิดห้องก่อนแล้วค่อยลบ',
   "User's question sets are used by other teachers' rooms": 'ครูคนอื่นเคยเปิดห้องด้วยชุดคำถามของผู้ใช้นี้ จึงลบไม่ได้ ใช้การระงับแทน',

@@ -4846,13 +4846,6 @@ a {
 .scene-sprite {
   filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .28));
 }
-.scene-bob {
-  animation: sceneBob 1.8s ease-in-out infinite;
-}
-@keyframes sceneBob {
-  0%, 100% { margin-top: 0; }
-  50% { margin-top: -7px; }
-}
 .boss-hit {
   animation: bossHit .4s ease;
 }

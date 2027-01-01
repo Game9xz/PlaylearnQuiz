@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStageScale } from '../game/useStageScale'
-import ClassicScene from '../game/scenes/ClassicScene'
 import { assetUrl } from '../api/http'
 import type { LiveQuestion } from '../api/rooms'
 import Icon from '../components/Icon'
@@ -32,10 +31,9 @@ interface Props {
   /** ไม่ส่ง = ดูอย่างเดียว (หน้าครู) */
   onAnswer?: (optionKey: string) => void
   feedback?: { correct: boolean; text: string } | null
-  avatar?: string
-  modeName?: string
-  /** ฉากหลัง ไม่ส่ง = ฉาก classic */
-  scene?: ReactNode
+  modeName: string
+  /** ฉากหลังของโหมด */
+  scene: ReactNode
   /** ชั้นที่วางทับฉาก */
   children?: ReactNode
   /** แยกแถบข้อมูลไว้บนฉาก และ footer ไว้ล่างฉาก ไม่ให้บังตัวเกม */
@@ -44,19 +42,14 @@ interface Props {
 }
 
 export default function LiveStage({
-  question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, avatar = '', modeName = 'Classic', scene: background, children, framed = false, footer,
+  question, totalQuestions, timeLeft, score, status, chips = [], selected, correct, onAnswer, feedback, modeName, scene, children, framed = false, footer,
 }: Props) {
   const { containerRef, scale } = useStageScale()
   const image = assetUrl(question?.image_url)
-  const scene = {
-    classicMood: feedback ? (feedback.correct ? ('happy' as const) : ('sad' as const)) : ('neutral' as const),
-    players: [{ id: 'me', name: '', avatar }],
-    currentPlayerId: 'me',
-  }
 
   const play = (
     <>
-      {background ?? <ClassicScene state={scene} />}
+      {scene}
       {question && (
         <div className="question-layer">
           <div className="question-card">
