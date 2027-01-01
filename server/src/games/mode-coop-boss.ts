@@ -433,6 +433,7 @@ export async function handleCoopAnswer(
     room_player_id: roomPlayerId,
     playerName,
     totalScore: result.totalScore,
+    damage: result.damage,
   });
 
   // อ่านหลัง COMMIT จึงเห็นดาเมจของคนที่ตอบพร้อมกันครบ

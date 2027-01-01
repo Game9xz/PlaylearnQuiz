@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { getMe } from "../auth/auth.controller";
 import { authenticateToken } from "../middlewares/auth.middleware";
-import { requireSuperAdmin } from "./admin.middleware";
+import { requirePrimaryAdmin, requireSuperAdmin } from "./admin.middleware";
+import { passwordLimiter } from "../config/security";
 import {
   closeRoomController,
   listRoomsController,
@@ -13,6 +14,9 @@ import {
   setQuestionSetBlockedController,
   setTeacherStatusController,
   deleteUserController,
+  listAdminsController,
+  createAdminController,
+  removeAdminController,
 } from "./admin.controller";
 
 const router = Router();
@@ -21,6 +25,9 @@ const router = Router();
 router.use(authenticateToken, requireSuperAdmin);
 
 router.get("/me", getMe);
+router.get("/admins", listAdminsController);
+router.post("/admins", requirePrimaryAdmin, passwordLimiter, createAdminController);
+router.delete("/admins/:userId", requirePrimaryAdmin, passwordLimiter, removeAdminController);
 
 // ภาพรวมระบบ
 router.get("/stats", getStatsController);

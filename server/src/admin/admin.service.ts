@@ -1,4 +1,6 @@
+import bcrypt from "bcrypt";
 import { pool } from "../config/database";
+import { isPrimaryAdmin } from "../auth/account.service";
 import { removeImagesIfUnused } from "../images/image.storage";
 
 // ---------- รายชื่อผู้ใช้ (ครูและนักเรียน) ----------
@@ -22,6 +24,109 @@ export async function listTeachers(search: string, page: number, limit: number) 
   );
 
   return { total: total.rows[0].total as number, users: users.rows };
+}
+
+// ---------- ผู้ดูแลระบบ ----------
+export async function listAdmins() {
+  const result = await pool.query(
+    `SELECT user_id, username, email, is_active, created_at
+     FROM users
+     WHERE role = 'super_admin'
+     ORDER BY user_id`,
+  );
+
+  return result.rows.map((row) => ({
+    ...row,
+    is_primary: isPrimaryAdmin(row.email),
+  }));
+}
+
+export async function createAdmin(data: {
+  adminId: string;
+  username: string;
+  email: string;
+  password: string;
+}) {
+  const taken = await pool.query(
+    `SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) OR username = $2`,
+    [data.email, data.username],
+  );
+
+  if (taken.rows.length > 0) {
+    return { status: "DUPLICATE" as const };
+  }
+
+  const created = await pool.query(
+    `INSERT INTO users (username, email, password_hash, role)
+     VALUES ($1, $2, $3, 'super_admin')
+     RETURNING user_id, username, email`,
+    [data.username, data.email, await bcrypt.hash(data.password, 12)],
+  );
+  const admin = created.rows[0];
+
+  await logAdminAction(data.adminId, "add_admin", "user", admin.user_id, {
+    username: admin.username,
+    email: admin.email,
+  });
+
+  return { status: "SUCCESS" as const, admin };
+}
+
+// ปลดแล้วบัญชียังอยู่ กลายเป็นบัญชีครู สิทธิ์แอดมินหายทันทีเพราะอ่าน role จาก Database ทุกคำขอ
+export async function removeAdmin(data: { adminId: string; userId: string }) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Lock แอดมินทุกคน สองคนปลดกันเองพร้อมกันจะไม่เหลือศูนย์คน
+    const admins = await client.query(
+      `SELECT user_id, username, email FROM users
+       WHERE role = 'super_admin'
+       ORDER BY user_id
+       FOR UPDATE`,
+    );
+    const find = (id: string) =>
+      admins.rows.find((row) => String(row.user_id) === id);
+    const target = find(data.userId);
+
+    const status = !find(data.adminId)
+      ? ("NOT_ADMIN" as const)
+      : !target
+        ? ("NOT_FOUND" as const)
+        : data.userId === data.adminId
+          ? ("SELF" as const)
+          : isPrimaryAdmin(target.email)
+            ? ("PRIMARY" as const)
+            : ("SUCCESS" as const);
+
+    if (status !== "SUCCESS") {
+      await client.query("ROLLBACK");
+      return { status };
+    }
+
+    await client.query(
+      `UPDATE users SET role = 'teacher', updated_at = NOW() WHERE user_id = $1`,
+      [data.userId],
+    );
+    await client.query(
+      `INSERT INTO admin_logs (admin_id, action, target_type, target_id, detail)
+       VALUES ($1, 'remove_admin', 'user', $2, $3)`,
+      [
+        data.adminId,
+        data.userId,
+        JSON.stringify({ username: target.username, email: target.email }),
+      ],
+    );
+
+    await client.query("COMMIT");
+    return { status };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // ---------- รายละเอียดครู ----------
@@ -141,8 +246,9 @@ export async function setTeacherStatus(data: {
 
 // ---------- ลบบัญชีถาวร ----------
 // ลบห้อง ประวัติเกม และชุดคำถามของผู้ใช้ด้วย กู้คืนไม่ได้
+// adminId = null คือเจ้าของบัญชีลบเอง ไม่ลง admin_logs
 export async function deleteUser(data: {
-  adminId: string;
+  adminId: string | null;
   userId: string;
   reason: string | null;
 }) {
@@ -165,6 +271,17 @@ export async function deleteUser(data: {
     if (user.role === "super_admin") {
       await client.query("ROLLBACK");
       return { status: "IS_ADMIN" as const };
+    }
+
+    // เคยเป็นแอดมินและทำรายการไว้: ลบไม่ได้ เพราะ admin_logs ต้องบอกได้ว่าใครทำ (ระงับแทน)
+    const history = await client.query(
+      `SELECT 1 FROM admin_logs WHERE admin_id = $1 LIMIT 1`,
+      [data.userId],
+    );
+
+    if (history.rows.length > 0) {
+      await client.query("ROLLBACK");
+      return { status: "HAS_ADMIN_HISTORY" as const };
     }
 
     const rooms = await client.query(
@@ -214,20 +331,22 @@ export async function deleteUser(data: {
     // ชุดคำถาม คำถาม และรายการโปรดถูกลบตาม
     await client.query(`DELETE FROM users WHERE user_id = $1`, [data.userId]);
 
-    await client.query(
-      `INSERT INTO admin_logs (admin_id, action, target_type, target_id, detail)
-       VALUES ($1, 'delete_user', 'user', $2, $3)`,
-      [
-        data.adminId,
-        data.userId,
-        JSON.stringify({
-          reason: data.reason,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-        }),
-      ],
-    );
+    if (data.adminId) {
+      await client.query(
+        `INSERT INTO admin_logs (admin_id, action, target_type, target_id, detail)
+         VALUES ($1, 'delete_user', 'user', $2, $3)`,
+        [
+          data.adminId,
+          data.userId,
+          JSON.stringify({
+            reason: data.reason,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+          }),
+        ],
+      );
+    }
 
     await client.query("COMMIT");
     await removeImagesIfUnused(images.rows.map((row) => row.image_url));

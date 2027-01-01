@@ -3,6 +3,7 @@ import type { Server } from "socket.io";
 import { z } from "zod";
 import { AuthRequest } from "../middlewares/auth.middleware";
 import { updateRoomStatus } from "../services/room.service";
+import { checkPassword, isPrimaryAdminAccount } from "../auth/account.service";
 import {
   findRoom,
   getQuestionSet,
@@ -10,6 +11,9 @@ import {
   getTeacher,
   listQuestionSets,
   listRooms,
+  listAdmins,
+  createAdmin,
+  removeAdmin,
   listTeachers,
   logAdminAction,
   markRoomFinished,
@@ -174,6 +178,7 @@ const deleteSchema = z.object({
 const DELETE_ERRORS = {
   NOT_FOUND: [404, "User not found"],
   IS_ADMIN: [403, "Admin accounts cannot be deleted"],
+  HAS_ADMIN_HISTORY: [409, "This account has admin history, suspend it instead"],
   GAME_IN_PROGRESS: [409, "User has a game in progress"],
   SETS_IN_USE: [409, "User's question sets are used by other teachers' rooms"],
 } as const;
@@ -427,5 +432,95 @@ export async function getStatsController(req: AuthRequest, res: Response) {
     return res.status(200).json(await getStats());
   } catch (error) {
     return serverError(res, "Get stats error:", error);
+  }
+}
+
+// ---------- รายชื่อผู้ดูแลระบบ ----------
+export async function listAdminsController(req: AuthRequest, res: Response) {
+  try {
+    return res.status(200).json({
+      admins: await listAdmins(),
+      can_manage: await isPrimaryAdminAccount(req.user!.userId),
+    });
+  } catch (error) {
+    return serverError(res, "List admins error:", error);
+  }
+}
+
+const newAdminSchema = z.object({
+  username: z.string().trim().min(3).max(50),
+  email: z.string().trim().email().max(100),
+  password: z.string().min(8),
+  current_password: z.string().min(1),
+});
+
+const removeAdminSchema = z.object({ current_password: z.string().min(1) });
+
+// ให้หรือถอนสิทธิ์แอดมินต้องยืนยันรหัสผ่านตัวเอง กัน token ที่หลุดสร้างแอดมินถาวร
+// ตอบ 400 ไม่ใช่ 401 เพราะหน้าเว็บถือว่า 401 = หมดอายุ
+export async function createAdminController(req: AuthRequest, res: Response) {
+  const body = newAdminSchema.safeParse(req.body);
+
+  if (!body.success) {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: body.error.flatten(),
+    });
+  }
+
+  try {
+    const { current_password, ...admin } = body.data;
+
+    if (!(await checkPassword(req.user!.userId, current_password))) {
+      res.locals.wrongPassword = true;
+      return res.status(400).json({ message: "Current password is incorrect" });
+    }
+
+    const result = await createAdmin({ adminId: req.user!.userId, ...admin });
+
+    if (result.status === "DUPLICATE") {
+      return res.status(409).json({ message: "Username or email already exists" });
+    }
+
+    return res.status(201).json({ admin: result.admin });
+  } catch (error) {
+    // สมัครชื่อเดียวกันพร้อมกันพอดี
+    if ((error as { code?: string }).code === "23505") {
+      return res.status(409).json({ message: "Username or email already exists" });
+    }
+    return serverError(res, "Create admin error:", error);
+  }
+}
+
+export async function removeAdminController(req: AuthRequest, res: Response) {
+  const { userId } = req.params;
+  const body = removeAdminSchema.safeParse(req.body);
+
+  if (!isId(userId) || !body.success) {
+    return res.status(400).json({ message: "Validation failed" });
+  }
+
+  try {
+    if (!(await checkPassword(req.user!.userId, body.data.current_password))) {
+      res.locals.wrongPassword = true;
+      return res.status(400).json({ message: "Current password is incorrect" });
+    }
+
+    const { status } = await removeAdmin({ adminId: req.user!.userId, userId });
+    const errors = {
+      NOT_ADMIN: [403, "Super admin access required"],
+      NOT_FOUND: [404, "Admin not found"],
+      SELF: [409, "You cannot remove your own admin access"],
+      PRIMARY: [409, "The primary admin cannot be removed"],
+    } as const;
+
+    if (status !== "SUCCESS") {
+      const [code, message] = errors[status];
+      return res.status(code).json({ message });
+    }
+
+    return res.status(200).json({ message: "Admin removed" });
+  } catch (error) {
+    return serverError(res, "Remove admin error:", error);
   }
 }

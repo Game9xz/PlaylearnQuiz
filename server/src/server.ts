@@ -13,7 +13,12 @@ import {
   closeQuestion,
 } from "./games/mode-classic";
 import { resumePlayerInGame } from "./services/session-question.service";
-import { updateRoomStatus } from "./services/room.service";
+import {
+  closeIdleRooms,
+  findAbandonedGames,
+  IDLE_ROOM_MINUTES,
+  updateRoomStatus,
+} from "./services/room.service";
 import { handleRacingAnswer, handleRacingNext } from "./games/mode-racing";
 import {
   findExpiredGoldGames,
@@ -203,6 +208,30 @@ async function finishEndedTimedGames() {
     console.error("Finish timed game error:", error);
   } finally {
     checkingTimedGames = false;
+  }
+}
+
+async function closeAbandonedRooms() {
+  try {
+    for (const roomCode of await closeIdleRooms()) {
+      io.to(`room:${roomCode}`).emit("room-closed", {
+        room_code: roomCode,
+        reason: "idle",
+      });
+      console.log(
+        `Room ${roomCode} closed: not started within ${IDLE_ROOM_MINUTES} minutes`,
+      );
+    }
+
+    // จบแบบเดียวกับที่ครูกดจบ คะแนนจึงถูกบันทึกและขึ้นในประวัติ
+    for (const room of await findAbandonedGames()) {
+      await finishGame(room.room_id, room.room_code);
+      console.log(
+        `Game ${room.room_code} finished: no activity for ${IDLE_ROOM_MINUTES} minutes`,
+      );
+    }
+  } catch (error) {
+    console.error("Close idle rooms error:", error);
   }
 }
 
@@ -413,11 +442,14 @@ io.on("connection", (socket) => {
       }
 
       const result = await pool.query(
-        `SELECT room_id, room_code, host_id, status
+        `SELECT room_id, room_code, host_id, status,
+         (EXTRACT(EPOCH FROM (
+           created_at + make_interval(mins => $3) - NOW()
+         )) * 1000)::int AS closes_in_ms
        FROM rooms
        WHERE room_code = $1
          AND host_id = $2`,
-        [roomCode.trim(), userId],
+        [roomCode.trim(), userId, IDLE_ROOM_MINUTES],
       );
 
       if (result.rows.length === 0) {
@@ -440,6 +472,8 @@ io.on("connection", (socket) => {
         roomId: room.room_id,
         roomCode: room.room_code,
         status: room.status,
+        // เวลาที่เหลือก่อนห้องรอถูกปิดอัตโนมัติ จอครูใช้ตั้งเวลาเตือน
+        closesInMs: room.status === "waiting" ? room.closes_in_ms : null,
       });
 
       console.log(`Teacher ${userId} joined room ${room.room_code}`);
@@ -884,6 +918,9 @@ async function startServer() {
       }
 
       setInterval(finishEndedTimedGames, 1000);
+      // ห้องค้างไม่ต้องตรวจถี่ และตรวจทันทีหนึ่งครั้งเผื่อ Server ปิดไปนาน
+      void closeAbandonedRooms();
+      setInterval(closeAbandonedRooms, 60_000);
 
       console.log(`🚀 PlayLearn API running on http://localhost:${PORT}`);
       console.log("🔌 Socket.IO server is ready!");

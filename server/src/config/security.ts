@@ -42,6 +42,20 @@ export const loginLimiters = [
   limit(15, 100, { skipSuccessfulRequests: true }),
 ];
 
+// เดารหัสผ่านปัจจุบันจาก token ที่หลุดไม่ได้ นับรายบัญชี (ใช้หลัง authenticate)
+// นับเฉพาะครั้งที่ใส่รหัสผ่านผิด controller ตั้ง res.locals.wrongPassword ให้ error อื่น เช่น ชื่อซ้ำ ไม่นับ
+export const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  identifier: "password-check",
+  requestWasSuccessful: (_req, res) => !res.locals.wrongPassword,
+  keyGenerator: (req) => (req as { user?: { userId: string } }).user?.userId ?? "anonymous",
+  message: { message: "Too many requests, please try again later" },
+});
+
 // เผื่อสมัครพร้อมกันทั้งห้องจาก IP เดียว
 export const registerLimiter = limit(60, 200);
 
