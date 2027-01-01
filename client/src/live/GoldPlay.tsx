@@ -8,6 +8,8 @@ import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
 import { formatClock } from './clock'
 import Icon from '../components/Icon'
+import PhoneStage from './PhoneStage'
+import { usePhonePortrait } from './useMedia'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
 const FEEDBACK_MS = 1500
@@ -56,6 +58,7 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
   const timer = useRef<number>()
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const timeLeft = useCountdown(view.name === 'question' ? view.durationMs : 0, view)
+  const phone = usePhonePortrait()
 
   // ตอนหลุดไม่ส่ง: socket.io จะส่งของค้างก่อน join-room ทำให้ server ปฏิเสธ
   const requestNext = useCallback(() => {
@@ -187,6 +190,43 @@ export default function GoldPlay({ socket, started, joinCount }: Props) {
         feedback={feedback}
         onAnswer={!selected && timeLeft > 0 ? answer : undefined}
       />
+    )
+  }
+
+  if (phone) {
+    const rewardArt = { gold: 2, steal: 3, nothing: 4 }
+    const choosing = view.name === 'chest' && !picked && !feedback
+    return (
+      <PhoneStage
+        background="/game-art/map-chest.png"
+        mode="Gold Quest"
+        status={status}
+        message={feedback?.text ?? (view.name === 'loading'
+          ? (started ? 'กำลังโหลดคำถาม...' : 'รอครูเริ่มเกม')
+          : view.name === 'steal' ? 'เลือกคนที่จะขโมยทอง' : choosing ? 'ตอบถูก! เลือกหีบ 1 ใบ' : null)}
+      >
+        {view.name === 'chest' && (opened ? (
+          <img className="pstage-reward" src={`/game-art/gold-quest/${rewardArt[opened.reward]}.png`} alt="" />
+        ) : (
+          <div className="pstage-chests">
+            {[1, 2, 3].map((chest) => (
+              <button key={chest} type="button" aria-label={`เปิดหีบใบที่ ${chest}`} disabled={!choosing} onClick={() => openChest(chest)}>
+                <img src="/game-art/gold-quest/1.png" alt="" />
+              </button>
+            ))}
+          </div>
+        ))}
+        {view.name === 'steal' && !feedback && (
+          <div className="pstage-targets">
+            {view.targets.map((target) => (
+              <button key={target.room_player_id} type="button" disabled={picked} onClick={() => steal(target.room_player_id)}>
+                <span>{target.player_name}</span>
+                <span><Icon name="paid" /> {target.gold}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </PhoneStage>
     )
   }
 

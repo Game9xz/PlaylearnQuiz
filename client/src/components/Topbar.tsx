@@ -17,13 +17,11 @@ const STUDENT_SEARCH_ITEMS: SearchItem[] = [
   { path: '/history', label: 'History', icon: 'history' },
   { path: '/assignments', label: 'Homework', icon: 'assignment' },
   { path: '/settings', label: 'Settings', icon: 'settings' },
-  { path: '/profile', label: 'Profile', icon: 'person' },
 ]
 
 const TEACHER_SEARCH_ITEMS: SearchItem[] = [
   { path: '/banks/new', label: 'Set Creator', icon: 'edit_square' },
   { path: '/settings', label: 'Settings', icon: 'settings' },
-  { path: '/profile', label: 'Profile', icon: 'person' },
 ]
 
 const SEARCH_TERMS: Record<string, string> = {
@@ -33,8 +31,7 @@ const SEARCH_TERMS: Record<string, string> = {
   Favorites: 'favorite saved รายการโปรด',
   History: 'ประวัติ',
   Homework: 'assignment การบ้าน',
-  Settings: 'setting ตั้งค่า',
-  Profile: 'โปรไฟล์ บัญชี',
+  Settings: 'setting ตั้งค่า profile โปรไฟล์ บัญชี',
   Play: 'host game เกม',
   Join: 'เข้าร่วม ห้อง เกม',
 }
@@ -120,7 +117,7 @@ export default function Topbar({ title }: TopbarProps) {
             </div>
           )}
         </div>
-        <button type="button" className="topbar-profile" onClick={() => navigate('/profile')} title="โปรไฟล์">
+        <button type="button" className="topbar-profile" onClick={() => navigate('/settings')} title="โปรไฟล์">
           {user && <img src={profileSrc(user.id)} alt="" />}
           <strong>{user?.name}</strong>
         </button>

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Socket } from 'socket.io-client'
 import Button from '../components/Button'
 import { createSocket } from '../api/socket'
 import type { LiveQuestion, PlayerSession, RoomPlayer, Standing } from '../api/rooms'
-import HostScreen, { LobbyPlayers } from '../live/HostScreen'
+import HostScreen, { HostBoard, LobbyPlayers } from '../live/HostScreen'
 import { useCountdown } from '../live/LiveStage'
 import QuestionPage from '../live/QuestionPage'
 import FinalBoard from '../live/FinalBoard'
@@ -27,6 +27,13 @@ function loadSession(): PlayerSession | null {
   } catch {
     return null
   }
+}
+
+/** อันดับระหว่างรอของ racing และ tower defense (server ส่งให้เฉพาะคนที่เล่นจบแล้ว) */
+interface BoardRow extends Standing {
+  done: boolean
+  /** racing = ข้อที่อยู่, tower defense = ระลอกที่ผ่านแล้ว */
+  progress: number
 }
 
 interface Current {
@@ -57,6 +64,12 @@ export default function LivePlay() {
   const [boss, setBoss] = useState<Boss>()
   // tower defense: จบเกมแล้วรอให้ฉากเล่นระลอกที่ค้างอยู่ให้จบก่อนโชว์ผล
   const [animating, setAnimating] = useState(false)
+  // racing และ tower defense: เล่นจบก่อนเพื่อน รอที่หน้าตารางอันดับ
+  const [finishedTitle, setFinishedTitle] = useState<string | null>(null)
+  const [boardRows, setBoardRows] = useState<BoardRow[] | null>(null)
+  const waitingBoard = finishedTitle !== null && boardRows !== null
+  const finishRace = useCallback(() => setFinishedTitle('ตอบครบทุกข้อแล้ว'), [])
+  const finishTower = useCallback((hp: number) => setFinishedTitle(hp > 0 ? 'รอดครบ 10 ระลอก' : 'ฐานแตกแล้ว'), [])
   const timeLeft = useCountdown(current?.durationMs ?? 0, current?.question.session_question_id)
 
   useEffect(() => {
@@ -119,6 +132,7 @@ export default function LivePlay() {
       setMe(result.me)
       if (result.me) setScore(result.me.total_score)
     })
+    socket.on('finish-board', ({ rows }: { rows: BoardRow[] }) => setBoardRows(rows))
     socket.on('game-finished', ({ leaderboard, boss: result }) => {
       sessionStorage.removeItem(PLAYER_SESSION_KEY)
       setBoss(result)
@@ -136,6 +150,11 @@ export default function LivePlay() {
     const timeout = window.setTimeout(() => setAnimating(false), 12000)
     return () => window.clearTimeout(timeout)
   }, [board])
+
+  // ต่อกลับตอนรออยู่หน้าอันดับ (ฉากเกมถูกถอดแล้ว) ขอใหม่เพื่อให้ server ส่งอันดับต่อ
+  useEffect(() => {
+    if (waitingBoard && joinCount > 0) socketRef.current?.emit(mode === 'racing' ? 'racing-next' : 'td-next')
+  }, [joinCount, waitingBoard, mode])
 
   if (!session) return null
 
@@ -194,6 +213,30 @@ export default function LivePlay() {
     )
   }
 
+  if (waitingBoard && !board) {
+    const playing = boardRows.filter((row) => !row.done).length
+    return (
+      <HostScreen
+        student
+        mode={mode}
+        center={<div className="hs-wait"><Icon name="hourglass_empty" /> รอเพื่อนเล่นจบ · ยังเล่นอยู่ {playing} คน</div>}
+        actions={<span className="hs-room">ห้อง {session.code}</span>}
+      >
+        {error && <div className="panel" style={{ textAlign: 'center' }}><p>{error}</p></div>}
+        <HostBoard
+          title={finishedTitle}
+          unit={scoreUnit(mode)}
+          players={players}
+          meId={session.roomPlayerId}
+          rows={boardRows.map((row) => ({
+            ...row,
+            note: row.done ? 'จบแล้ว' : mode === 'racing' ? `ข้อ ${Math.max(1, row.progress)}` : `ระลอก ${row.progress + 1}`,
+          }))}
+        />
+      </HostScreen>
+    )
+  }
+
   return (
     <main className="live-play" style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>
       <div className="row-between" style={{ marginBottom: 12 }}>
@@ -209,7 +252,7 @@ export default function LivePlay() {
             </div>
           )}
           {mode === 'racing' && socketRef.current ? (
-            <RacePlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+            <RacePlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} onFinished={finishRace} />
           ) : mode === 'gold_quest' && socketRef.current ? (
             <GoldPlay socket={socketRef.current} started={started} joinCount={joinCount} />
           ) : mode === 'coop_boss' && socketRef.current ? (
@@ -222,6 +265,7 @@ export default function LivePlay() {
               joinCount={joinCount}
               ending={Boolean(board)}
               onAnimating={setAnimating}
+              onFinished={finishTower}
             />
           ) : current ? (
             <QuestionPage

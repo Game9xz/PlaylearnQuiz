@@ -8,8 +8,8 @@ import LiveStage, { useCountdown } from './LiveStage'
 import { formatClock } from './clock'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
+import { usePhoneLandscape, usePhonePortrait } from './useMedia'
 import { LEVEL_NAMES, TD_SHOP, toSceneTower, towerType, type LiveTower, type TowerSize } from './towers'
-import Icon from '../components/Icon'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
 const FEEDBACK_MS = 1500
@@ -62,10 +62,12 @@ interface Props {
   /** เกมจบแล้ว เร่งระลอกที่ค้างให้จบ */
   ending: boolean
   onAnimating: (animating: boolean) => void
+  /** เล่นครบหรือฐานแตกแล้ว และมอนบนแมพหมดแล้ว */
+  onFinished: (hp: number) => void
 }
 
 /** ผู้เล่นโหมด Tower Defense: เหรียญ ป้อม และผลของระลอกตัดสินที่ server ฉากแค่เล่นภาพตามผล */
-export default function TdPlay({ socket, started, joinCount, ending, onAnimating }: Props) {
+export default function TdPlay({ socket, started, joinCount, ending, onAnimating, onFinished }: Props) {
   const [view, setView] = useState<View>({ name: 'loading' })
   const [state, setState] = useState<TowerState>()
   const [clock, setClock] = useState<{ ms: number } | null>(null)
@@ -93,6 +95,10 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
   const gameLeft = useCountdown(clock?.ms ?? 0, clock)
   const timeLeft = useCountdown(view.name === 'question' ? view.durationMs : 0, view)
   const building = view.name === 'build'
+  const landscape = usePhoneLandscape()
+  const portrait = usePhonePortrait()
+  /** หมุนจอไม่ได้ (เช่น ล็อกการหมุนไว้) ขอเล่นแนวตั้งต่อ */
+  const [keepPortrait, setKeepPortrait] = useState(false)
   const buildLeft = useCountdown(building ? TD_PLACEMENT_SECONDS * 1000 : 0, view)
 
   const busy = spawning || monsters > 0
@@ -286,17 +292,90 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
 
   const hp = state ? Math.min(BASE_HP, Math.round(state.hp + incoming)) : BASE_HP
 
-  const status = <><Icon name="castle" /> {hp} · <Icon name="monetization_on" /> {state?.coins ?? 0}{clock && <> · <Icon name="hourglass_bottom" /> {formatClock(gameLeft)}</>}</>
+  const status = `🏰 ${hp} · 🪙 ${state?.coins ?? 0}${clock ? ` · ⌛ ${formatClock(gameLeft)}` : ''}`
   const chips = state ? [
     `ระลอก ${state.wave}/${state.total_waves}`,
-    <><Icon name="cell_tower" /> พลังป้อม {state.power}</>,
-    <><Icon name="swords" /> ดาเมจ {state.dealt}</>,
-    <><Icon name="star" /> คะแนน {state.score}</>,
+    `🗼 พลังป้อม ${state.power}`,
+    `⚔️ ดาเมจ ${state.dealt}`,
+    `⭐ คะแนน ${state.score}`,
   ] : []
+
+  const finished = view.name === 'done' && !busy && !ending
+  useEffect(() => {
+    if (finished) onFinished(hp)
+  }, [finished, hp, onFinished])
+
+  const controls = view.name === 'build' && !ending && (
+    <div className="placement-card is-compact">
+      <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}>⏳ {buildLeft}s</span>
+      {pending ? (
+        <>
+          <span className="placement-hint">
+            {picked === null
+              ? `${towerType(pending).name}: แตะช่องที่สว่าง`
+              : 'แตะช่องเดิมอีกครั้งเพื่อวาง'}
+          </span>
+          {picked !== null && (
+            <button type="button" className="placement-skip" disabled={buying} onClick={() => send('td-buy', { tower: pending, tile: picked })}>✓ วางตรงนี้</button>
+          )}
+          <button type="button" className="placement-back" disabled={buying} onClick={() => { setPending(null); setPicked(null) }}>← กลับ</button>
+        </>
+      ) : pickedTower ? (
+        <>
+          <span className="placement-hint">
+            {towerType(pickedTower.type).name} {LEVEL_NAMES[pickedTower.level - 1]} · พลัง {view.build.shop[pickedTower.type].power[pickedTower.level - 1]}
+          </span>
+          {pickedTower.level < TD_MAX_LEVEL ? (
+            <button
+              type="button"
+              className="placement-skip"
+              disabled={buying || (state?.coins ?? 0) < view.build.shop[pickedTower.type].cost}
+              onClick={() => send('td-upgrade', { tile: pickedTower.tile })}
+            >
+              ⬆ อัปเป็น {LEVEL_NAMES[pickedTower.level]} 🪙 {view.build.shop[pickedTower.type].cost} (พลัง {view.build.shop[pickedTower.type].power[pickedTower.level]})
+            </button>
+          ) : <span className="placement-hint">เลเวลสูงสุดแล้ว</span>}
+          <button type="button" className="placement-back" onClick={() => setPicked(null)}>← กลับ</button>
+        </>
+      ) : (
+        <>
+          {TD_SHOP.map((size) => {
+            const tower = towerType(size)
+            const price = view.build.shop[size]
+            return (
+              <button
+                key={size}
+                type="button"
+                className="tower-option"
+                disabled={(state?.coins ?? 0) < price.cost}
+                onClick={() => setPending(size)}
+              >
+                <img src={tower.sprite} alt="" />
+                <span>
+                  <span className="tower-name">{tower.name}</span>
+                  <span className="tower-cost">🪙 {price.cost}</span>
+                  <span className="tower-damage">พลัง {price.power[0]}</span>
+                </span>
+              </button>
+            )
+          })}
+          <span className="placement-hint">ระลอกหน้าแรง {view.build.next_wave_power}<br />แตะป้อมเพื่ออัปเกรด</span>
+        </>
+      )}
+      <button type="button" className="placement-skip is-wave" disabled={buying} onClick={sendWave}>Wave →</button>
+    </div>
+  )
 
   // ฉากเกมแค่ซ่อนไว้ตอนมีคำถาม ไม่ถอดออก ไม่งั้น Phaser ต้องโหลดใหม่ทุกข้อ
   return (
-    <>
+    <div className={landscape ? 'td-phone' : undefined}>
+    {portrait && !keepPortrait && (
+      <div className="td-rotate">
+        <span>🔄</span>
+        <strong>กรุณาหมุนจอเป็นแนวนอน</strong>
+        <button type="button" onClick={() => setKeepPortrait(true)}>หมุนไม่ได้? เล่นแนวตั้งต่อ</button>
+      </div>
+    )}
     {view.name === 'question' && (
       <QuestionPage
         question={view.question}
@@ -309,7 +388,18 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         onAnswer={!selected && timeLeft > 0 ? answer : undefined}
       />
     )}
-    <div hidden={view.name === 'question'}>
+    <div className="td-field" hidden={view.name === 'question'}>
+    {landscape && (
+      <aside className="td-side">
+        <span>🏰 {hp}</span>
+        <span>🪙 {state?.coins ?? 0}</span>
+        {clock && <span>⌛ {formatClock(gameLeft)}</span>}
+        {state && <span>ระลอก {state.wave}/{state.total_waves}</span>}
+        {state && <span>🗼 {state.power}</span>}
+        {state && <span>⚔️ {state.dealt}</span>}
+        {state && <span>⭐ {state.score}</span>}
+      </aside>
+    )}
     <LiveStage
       modeName="Tower Defense"
       scene={<TowerDefenseScene bridge={bridge} />}
@@ -318,74 +408,15 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
       chips={chips}
       feedback={view.name === 'question' ? null : feedback}
       framed
-      footer={view.name === 'build' && !ending && (
-        <div className="placement-layer is-compact">
-          <div className="placement-card is-compact">
-            <span className={`placement-timer${buildLeft <= 5 ? ' is-low' : ''}`}><Icon name="hourglass_empty" /> {buildLeft}s</span>
-            {pending ? (
-              <>
-                <span className="placement-hint">
-                  {picked === null
-                    ? `${towerType(pending).name}: แตะช่องที่สว่าง`
-                    : 'แตะช่องเดิมอีกครั้งเพื่อวาง'}
-                </span>
-                {picked !== null && (
-                  <button type="button" className="placement-skip" disabled={buying} onClick={() => send('td-buy', { tower: pending, tile: picked })}><Icon name="check" /> วางตรงนี้</button>
-                )}
-                <button type="button" className="placement-back" disabled={buying} onClick={() => { setPending(null); setPicked(null) }}><Icon name="arrow_back" /> กลับ</button>
-              </>
-            ) : pickedTower ? (
-              <>
-                <span className="placement-hint">
-                  {towerType(pickedTower.type).name} {LEVEL_NAMES[pickedTower.level - 1]} · พลัง {view.build.shop[pickedTower.type].power[pickedTower.level - 1]}
-                </span>
-                {pickedTower.level < TD_MAX_LEVEL ? (
-                  <button
-                    type="button"
-                    className="placement-skip"
-                    disabled={buying || (state?.coins ?? 0) < view.build.shop[pickedTower.type].cost}
-                    onClick={() => send('td-upgrade', { tile: pickedTower.tile })}
-                  >
-                    <Icon name="upgrade" /> อัปเป็น {LEVEL_NAMES[pickedTower.level]} <Icon name="monetization_on" /> {view.build.shop[pickedTower.type].cost} (พลัง {view.build.shop[pickedTower.type].power[pickedTower.level]})
-                  </button>
-                ) : <span className="placement-hint">เลเวลสูงสุดแล้ว</span>}
-                <button type="button" className="placement-back" onClick={() => setPicked(null)}><Icon name="arrow_back" /> กลับ</button>
-              </>
-            ) : (
-              <>
-                {TD_SHOP.map((size) => {
-                  const tower = towerType(size)
-                  const price = view.build.shop[size]
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      className="tower-option"
-                      disabled={(state?.coins ?? 0) < price.cost}
-                      onClick={() => setPending(size)}
-                    >
-                      <img src={tower.sprite} alt="" />
-                      <span>
-                        <span className="tower-name">{tower.name}</span>
-                        <span className="tower-cost"><Icon name="monetization_on" /> {price.cost}</span>
-                        <span className="tower-damage">พลัง {price.power[0]}</span>
-                      </span>
-                    </button>
-                  )
-                })}
-                <span className="placement-hint">ระลอกหน้าแรง {view.build.next_wave_power}<br />แตะป้อมเพื่ออัปเกรด</span>
-              </>
-            )}
-            <button type="button" className="placement-skip is-wave" disabled={buying} onClick={sendWave}>Wave <Icon name="arrow_forward" /></button>
-          </div>
-        </div>
+      footer={!landscape && controls && (
+        <div className="placement-layer is-compact">{controls}</div>
       )}
     >
       {view.name === 'loading' && (
         <div className="clear-layer">
           <div className="clear-card">
-            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : <>เข้าห้องแล้ว <Icon name="celebration" /></>}</span>
-            {!started && <span className="clear-count"><Icon name="hourglass_empty" /> รอครูเริ่มเกม</span>}
+            <span className="clear-title">{started ? 'กำลังโหลดคำถาม...' : 'เข้าห้องแล้ว 🎉'}</span>
+            {!started && <span className="clear-count">⏳ รอครูเริ่มเกม</span>}
           </div>
         </div>
       )}
@@ -394,10 +425,10 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         <div className="clear-layer">
           <div className="clear-card">
             {busy ? (
-              <span className="clear-title"><Icon name="cyclone" /> เคลียร์มอนที่เหลือ!</span>
+              <span className="clear-title">🌀 เคลียร์มอนที่เหลือ!</span>
             ) : (
               <>
-                <span className="clear-title"><Icon name={hp > 0 ? 'celebration' : 'heart_broken'} /> {hp > 0 ? 'รอดครบ 10 ระลอก' : 'ฐานแตกแล้ว'}</span>
+                <span className="clear-title">{hp > 0 ? '🎉 รอดครบ 10 ระลอก' : '💥 ฐานแตกแล้ว'}</span>
                 <span className="clear-count">คะแนน {state?.score ?? 0} · รอเพื่อนเล่นจบ</span>
               </>
             )}
@@ -405,7 +436,8 @@ export default function TdPlay({ socket, started, joinCount, ending, onAnimating
         </div>
       )}
     </LiveStage>
+    {landscape && <aside className="td-side">{controls}</aside>}
     </div>
-    </>
+    </div>
   )
 }

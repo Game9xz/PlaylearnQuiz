@@ -10,7 +10,6 @@ import Banks from './pages/Banks'
 import BankEditor from './pages/BankEditor'
 import Host from './pages/Host'
 import Join from './pages/Join'
-import Profile from './pages/Profile'
 import Favorites from './pages/Favorites'
 import AssignHomework from './pages/AssignHomework'
 import Assignments from './pages/Assignments'
@@ -83,7 +82,7 @@ export default function App() {
             />
             <Route
               path="/profile"
-              element={<Protected><Profile /></Protected>}
+              element={<Navigate to="/settings" replace />}
             />
             <Route
               path="/classes"
