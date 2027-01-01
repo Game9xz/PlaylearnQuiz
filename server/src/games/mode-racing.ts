@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { revealAnswer } from "./reveal";
+import { finishBoard } from "./finish-board";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
 
@@ -11,7 +12,8 @@ import { pool } from "../config/database";
 // Socket Event
 //   client -> "racing-next"            ขอคำถาม (ตอนเริ่มเกม หลังตอบ หมดเวลา หรือต่อกลับ)
 //   server -> "racing-question"        คำถามปัจจุบันของผู้เล่นคนนั้น
-//   server -> "racing-done"            ตอบครบทุกข้อแล้ว
+//   server -> "racing-done"            ตอบครบทุกข้อแล้ว { distance, total }
+//   server -> "finish-board"           อันดับระหว่างรอ ส่งเฉพาะคนที่ตอบครบแล้ว (finish-board.ts)
 //   client -> "submit-answer"          { sessionQuestionId, selectedOptionKey }
 //   server -> "answer-result"          เฉพาะคนตอบ (ไม่ส่งเฉลย)
 //   server -> "score-updated"          เฉพาะครู (totalScore = ระยะทาง)
@@ -192,8 +194,9 @@ export async function getRacingQuestion(roomId: string, roomPlayerId: string) {
       );
 
       if (nextResult.rows.length === 0) {
+        const { total } = await getProgress(client, sessionId, sessionPlayerId);
         await client.query("COMMIT");
-        return { status: "DONE" as const, sessionId, distance };
+        return { status: "DONE" as const, sessionId, distance, total };
       }
 
       await client.query(
@@ -219,6 +222,7 @@ export async function getRacingQuestion(roomId: string, roomPlayerId: string) {
     return {
       status: "QUESTION" as const,
       // ไม่ส่งเฉลย
+      sessionId,
       question: {
         session_question_id: current.session_question_id,
         question_text: current.question_text,
@@ -369,11 +373,61 @@ export async function isRaceComplete(sessionId: number) {
   return result.rows[0].complete as boolean;
 }
 
+// ---------- อันดับให้คนที่ตอบครบแล้วดูระหว่างรอ ----------
+// จัดอันดับแบบเดียวกับตอนจบเกม และนับ "จบแล้ว" แบบเดียวกับ isRaceComplete
+const board = finishBoard(async (sessionId) => {
+  const result = await pool.query(
+    `SELECT
+       rp.room_player_id,
+       rp.player_name,
+       sp.total_score,
+       RANK() OVER (
+         ORDER BY sp.total_score DESC, (
+           SELECT MAX(a.answered_at) FROM answers a
+           WHERE a.session_player_id = sp.session_player_id AND a.is_correct
+         ) ASC NULLS LAST
+       )::int AS rank,
+       served.closed >= (
+         SELECT COUNT(*) FROM session_questions WHERE session_id = $1
+       ) AS done,
+       served.count AS progress
+     FROM session_players sp
+     JOIN room_players rp ON rp.room_player_id = sp.room_player_id
+     CROSS JOIN LATERAL (
+       SELECT
+         COUNT(*)::int AS count,
+         COUNT(*) FILTER (
+           WHERE clock_timestamp() > ge.created_at + (sq.time_limit * INTERVAL '1 second')
+             OR EXISTS (
+               SELECT 1 FROM answers a
+               WHERE a.session_question_id = sq.session_question_id
+                 AND a.session_player_id = sp.session_player_id
+             )
+         )::int AS closed
+       FROM game_events ge
+       JOIN session_questions sq
+         ON sq.session_question_id = (ge.event_data->>'session_question_id')::bigint
+       WHERE ge.session_id = $1
+         AND ge.session_player_id = sp.session_player_id
+         AND ge.event_type = '${SERVED}'
+     ) served
+     WHERE sp.session_id = $1
+     ORDER BY rank, rp.room_player_id`,
+    [sessionId],
+  );
+
+  return result.rows;
+});
+
 // ---------- Socket ----------
 // finishGame มาจาก server.ts (จบเกมและแจ้งทุกคนในห้อง)
 type FinishGame = () => Promise<void>;
 
-export async function handleRacingNext(socket: Socket, finishGame: FinishGame) {
+export async function handleRacingNext(
+  io: Server,
+  socket: Socket,
+  finishGame: FinishGame,
+) {
   const result = await getRacingQuestion(
     socket.data.roomId,
     socket.data.roomPlayerId,
@@ -386,15 +440,20 @@ export async function handleRacingNext(socket: Socket, finishGame: FinishGame) {
 
   if (result.status === "QUESTION") {
     socket.emit("racing-question", result.question);
+    board.schedule(io, socket.data.roomCode, result.sessionId);
     return;
   }
 
-  socket.emit("racing-done", { distance: result.distance });
+  socket.emit("racing-done", { distance: result.distance, total: result.total });
 
   // ข้อสุดท้ายอาจจบด้วยการหมดเวลา จึงต้องตรวจตรงนี้ด้วย
   if (await isRaceComplete(result.sessionId)) {
     await finishGame();
+    return;
   }
+
+  await board.join(socket, result.sessionId);
+  board.schedule(io, socket.data.roomCode, result.sessionId);
 }
 
 export async function handleRacingAnswer(
@@ -430,5 +489,9 @@ export async function handleRacingAnswer(
 
   if (result.finished && (await isRaceComplete(result.sessionId))) {
     await finishGame();
+    return;
   }
+
+  if (result.finished) await board.join(socket, result.sessionId);
+  board.schedule(io, roomCode, result.sessionId);
 }
