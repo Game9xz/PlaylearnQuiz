@@ -2,7 +2,7 @@ import { api, assetUrl } from './http'
 import type { Question, QuestionBank } from '../types'
 
 export const DEFAULT_COVER = 'linear-gradient(135deg,#00d2d3,#01a3a4)'
-/** server ยังไม่เก็บรูปหน้าปก จึงเก็บไว้ในเครื่อง */
+/** รูปหน้าปกที่เคยเก็บในเครื่องก่อน server รองรับ อัปโหลดขึ้นไปแล้วลบทิ้ง */
 const COVERS_KEY = 'playlearn_set_covers'
 const KEYS = ['A', 'B', 'C', 'D'] as const
 
@@ -12,6 +12,7 @@ interface ServerSet {
   description: string | null
   is_public: boolean
   is_blocked?: boolean
+  cover_url?: string | null
   updated_at: string
 }
 
@@ -31,6 +32,46 @@ function readCovers(): Record<string, string> {
   }
 }
 
+/** ค่าที่หน้าเว็บใช้เป็น background-image */
+export const coverStyle = (url?: string | null) => (url ? `url("${assetUrl(url)}")` : DEFAULT_COVER)
+const coverImage = (cover?: string) => cover?.match(/^url\("(.+)"\)$/)?.[1]
+
+/** ย่อก่อนอัปโหลด server รับไม่เกิน 2 MB และหน้าปกแสดงเล็ก */
+async function shrinkImage(src: string): Promise<Blob> {
+  const image = await createImageBitmap(await (await fetch(src)).blob())
+  const scale = Math.min(1, 800 / Math.max(image.width, image.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(image.width * scale)
+  canvas.height = Math.round(image.height * scale)
+  const context = canvas.getContext('2d')!
+  // JPEG ไม่มีพื้นโปร่งใส
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('ย่อรูปไม่สำเร็จ'))), 'image/jpeg', 0.85))
+}
+
+const uploadCover = async (setId: string, src: string) =>
+  api<{ image_url: string }>(`/api/question-sets/${setId}/cover`, { method: 'PUT', body: await shrinkImage(src) })
+
+/** ย้ายหน้าปกเก่าในเครื่องขึ้น server ครั้งเดียว พลาดก็ยังเก็บไว้ลองใหม่รอบหน้า */
+async function moveLocalCover(setId: string, serverUrl: string | null | undefined): Promise<string> {
+  const covers = readCovers()
+  const src = coverImage(covers[setId])
+  let url = serverUrl
+  try {
+    if (!url && src) url = (await uploadCover(setId, src)).image_url
+    if (covers[setId] !== undefined) {
+      delete covers[setId]
+      localStorage.setItem(COVERS_KEY, JSON.stringify(covers))
+    }
+  } catch {
+    return covers[setId] ?? DEFAULT_COVER
+  }
+  return coverStyle(url)
+}
+
 const toQuestion = (q: ServerQuestion): Question => ({
   id: String(q.question_id),
   text: q.question_text,
@@ -42,7 +83,6 @@ const toQuestion = (q: ServerQuestion): Question => ({
 
 export async function fetchBanks(author: string): Promise<QuestionBank[]> {
   const { questionSets } = await api<{ questionSets: ServerSet[] }>('/api/question-sets')
-  const covers = readCovers()
   return Promise.all(
     questionSets.map(async (set) => {
       const { questions } = await api<{ questions: ServerQuestion[] }>(`/api/question-sets/${set.set_id}/questions`)
@@ -54,7 +94,7 @@ export async function fetchBanks(author: string): Promise<QuestionBank[]> {
         isPublic: set.is_public,
         blocked: set.is_blocked,
         plays: 0,
-        cover: covers[String(set.set_id)] ?? DEFAULT_COVER,
+        cover: await moveLocalCover(String(set.set_id), set.cover_url),
         editedAt: Date.parse(set.updated_at),
         questions: questions.map(toQuestion),
       }
@@ -103,14 +143,6 @@ export async function pushBank(
   const current: QuestionBank = { ...bank, id, questions: [...bank.questions] }
   onProgress?.({ ...current })
 
-  if (bank.cover) {
-    try {
-      localStorage.setItem(COVERS_KEY, JSON.stringify({ ...readCovers(), [id]: bank.cover }))
-    } catch {
-      /* พื้นที่เต็ม: ข้ามรูปหน้าปก */
-    }
-  }
-
   const old = new Map((previous?.questions ?? []).map((q) => [q.id, q]))
   const kept = new Set(bank.questions.map((q) => q.id))
   for (const q of old.values()) {
@@ -137,6 +169,13 @@ export async function pushBank(
     } else if (!q.image && before?.image) {
       await api(imagePath, { method: 'DELETE' })
     }
+  }
+
+  // ใช้ได้ทั้งรูปใหม่ (data URL) และ URL จาก server (รวมชุด)
+  if (bank.cover !== previous?.cover) {
+    const src = coverImage(bank.cover)
+    if (src) await uploadCover(id, src)
+    else if (coverImage(previous?.cover)) await api(`/api/question-sets/${id}/cover`, { method: 'DELETE' })
   }
 
   return id

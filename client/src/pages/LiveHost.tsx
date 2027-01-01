@@ -8,11 +8,11 @@ import {
   finishGame, getLiveStandings, getPlayers, getRoom, getSessionQuestions, kickPlayer, startGame,
   type LiveQuestion, type RoomInfo, type RoomPlayer, type Standing,
 } from '../api/rooms'
-import LiveStage, { useCountdown } from '../live/LiveStage'
+import { useCountdown } from '../live/LiveStage'
+import QuestionPage from '../live/QuestionPage'
 import HostScreen, { HostBoard, LobbyPlayers } from '../live/HostScreen'
 import RaceTrack from '../live/RaceTrack'
 import { toRacer } from '../live/race'
-import { downloadGameExcel } from '../api/history'
 import { scoreUnit, towerNote } from '../live/units'
 import FinalBoard from '../live/FinalBoard'
 import { formatClock } from '../live/clock'
@@ -20,7 +20,7 @@ import CoopBossScene from '../game/scenes/CoopBossScene'
 import { useStageScale } from '../game/useStageScale'
 import BossBar from '../live/BossBar'
 import BossOutcome from '../live/BossOutcome'
-import { bossSceneState, toAlly, type Boss } from '../live/boss'
+import { bossSceneState, type Boss } from '../live/boss'
 
 interface Current {
   question: LiveQuestion
@@ -119,6 +119,8 @@ export default function LiveHost() {
     })
     socket.on('host-join-room-error', ({ message }) => toast(message))
     socket.on('player-list-updated', ({ players: list }) => setPlayers(list))
+    socket.on('player-avatar', ({ room_player_id, avatar }) => setPlayers((list) =>
+      list.map((p) => (String(p.room_player_id) === String(room_player_id) ? { ...p, avatar } : p))))
     socket.on('player-joined', () => { void loadPlayers().catch(() => {}) })
     socket.on('question-started', (question: LiveQuestion) => {
       setCorrect(undefined)
@@ -231,15 +233,10 @@ export default function LiveHost() {
     return (
       <HostScreen
         mode={mode}
-        actions={(
-          <>
-            <button type="button" className="hs-btn" disabled={busy} onClick={() => { void run(() => downloadGameExcel(code)) }}>⬇ Excel</button>
-            <button type="button" className="hs-btn is-green" onClick={() => navigate('/host')}>เปิดห้องใหม่</button>
-          </>
-        )}
+        actions={<button type="button" className="hs-btn is-green" onClick={() => navigate(`/history/${code}`)}>รายละเอียด</button>}
       >
         {boss && <BossOutcome boss={boss} />}
-        <FinalBoard rows={board.map(towerNote)} unit={scoreUnit(mode)} />
+        <FinalBoard players={players} rows={board.map(towerNote)} unit={scoreUnit(mode)} />
       </HostScreen>
     )
   }
@@ -305,12 +302,7 @@ export default function LiveHost() {
       <HostScreen mode={mode} center={center} actions={finishButton}>
         {mode === 'coop_boss' && (
           <div className="hs-scene">
-            <BossStage
-              allies={connected.map((p) => toAlly(p.room_player_id, p.player_name))}
-              hit={hit}
-              boss={boss}
-              clock={clock ? formatClock(gameLeft) : '--:--'}
-            />
+            <BossStage hit={hit} boss={boss} />
           </div>
         )}
         {mode === 'racing' && (
@@ -321,7 +313,7 @@ export default function LiveHost() {
             />
           </div>
         )}
-        <HostBoard rows={liveRows} unit={scoreUnit(mode)} />
+        <HostBoard players={players} rows={liveRows} unit={scoreUnit(mode)} />
       </HostScreen>
     )
   }
@@ -347,13 +339,12 @@ export default function LiveHost() {
       )}
     >
       {current && (
-        <div className="hs-scene">
-          <LiveStage
+        <div className="hs-question">
+          <QuestionPage
             question={current.question}
-            totalQuestions={total}
             timeLeft={ended ? 0 : timeLeft}
+            status={answered === null ? `ผู้เล่น ${connected.length} คน` : `ตอบแล้ว ${answered}/${connected.length}`}
             correct={correct}
-            chips={answered === null ? [] : [`ตอบแล้ว ${answered}/${connected.length}`]}
           />
         </div>
       )}
@@ -362,30 +353,21 @@ export default function LiveHost() {
           {paused ? '⏸ หยุดอยู่' : nextIn !== null && `${next ? 'ข้อถัดไป' : 'จบเกม'}ใน ${Math.max(0, nextIn)} วินาที`}
         </p>
       )}
-      {board.length > 0 && <HostBoard rows={board} />}
+      {board.length > 0 && <HostBoard players={players} rows={board} />}
     </HostScreen>
   )
 }
 
 /** ฉากบอสสำหรับฉายหน้าห้อง */
-function BossStage({ allies, hit, boss, clock }: {
-  allies: ReturnType<typeof toAlly>[]
+function BossStage({ hit, boss }: {
   hit: { shot: number; damage: number } | null
   boss?: Boss
-  clock: string
 }) {
   const { containerRef, scale } = useStageScale()
   return (
     <div className="game-stage" ref={containerRef}>
       <div className="game-world" style={{ transform: `scale(${scale})` }}>
-        <CoopBossScene state={bossSceneState(allies, hit)} />
-        <div className="game-hud">
-          <div className="game-hud-bar">
-            <span className="game-hud-mode">Coop Boss</span>
-            <span className="game-hud-timer">⌛ {clock}</span>
-            <span className="game-hud-score">ผู้เล่น {allies.length} คน</span>
-          </div>
-        </div>
+        <CoopBossScene state={bossSceneState(hit)} />
         {boss && <BossBar boss={boss} />}
       </div>
     </div>

@@ -5,7 +5,7 @@ import Button from '../components/Button'
 import { useToast } from '../components/Toast'
 import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
 import { addFavoriteChangeListener, getFavoriteBankIds, getFavoriteSets, toggleFavoriteBank } from '../utils/favorites'
-import { DEFAULT_COVER } from '../api/questionSets'
+import { coverStyle } from '../api/questionSets'
 import { useSetPreview } from '../library/SetPreview'
 
 type SortOption = 'plays' | 'recent' | 'name'
@@ -59,12 +59,11 @@ export default function Favorites() {
   const banks = useQuestionBanks()
   const saved = useMemo<Item[]>(() => {
     if (live) {
-      const own = new Map(banks.map((bank) => [bank.id, bank]))
       return (remote.sets ?? []).map((set) => ({
         id: String(set.set_id),
         title: set.title,
         author: set.owner_name,
-        cover: own.get(String(set.set_id))?.cover ?? DEFAULT_COVER,
+        cover: coverStyle(set.cover_url),
         count: set.question_count,
         time: Date.parse(set.favorited_at),
         others: !set.is_mine,

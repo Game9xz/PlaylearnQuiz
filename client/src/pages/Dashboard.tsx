@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
 import { useAuth } from '../context/AuthContext'
 import { useQuestionBanks, usesServerBanks } from '../utils/questionBanks'
 import PublicLibrary from '../library/PublicLibrary'
 import type { QuestionBank } from '../types'
-import StudentHome from './StudentHome'
 import { useToast } from '../components/Toast'
 import { addFavoriteChangeListener, getFavoriteBankIds, toggleFavoriteBank } from '../utils/favorites'
 
@@ -85,6 +84,6 @@ export function Discover() {
 
 export default function Dashboard() {
   const { user } = useAuth()
-  if (user?.role === 'student') return <StudentHome />
+  if (user?.role === 'student') return <Navigate to="/discover" replace />
   return <Discover />
 }

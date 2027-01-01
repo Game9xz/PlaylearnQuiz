@@ -9,17 +9,13 @@ export const TEACHER_ITEMS = [
   { path: '/history', label: 'History', icon: '↺' },
   { path: '/assignments', label: 'Homework', icon: '📄' },
   { path: '/host', label: 'Play', icon: '▶' },
-  { path: '/profile', label: 'Profile', icon: '👤' },
 ]
 
 export const STUDENT_ITEMS = [
   { path: '/discover', label: 'Discover', icon: '🟣' },
   { path: '/banks/new', label: 'Set Creator', icon: '✏️' },
   { path: '/banks', label: 'My Sets', icon: '☰' },
-  { path: '/dashboard', label: 'My Blooks', icon: '🎒' },
-  { path: '/shop', label: 'Shop', icon: '🛍️' },
   { path: '/favorites', label: 'Favorites', icon: '☆' },
-  { path: '/profile', label: 'Profile', icon: '👤' },
 ]
 
 interface SidebarProps {
@@ -93,12 +89,6 @@ export default function Sidebar({ onOpenNews }: SidebarProps) {
       )}
       {!isStudent && (
         <nav className="sidebar-quick-actions" aria-label="Teacher shortcuts">
-          <button type="button" onClick={() => navigate('/blooks')} aria-label="Blooks" title="Blooks">
-            🎒
-          </button>
-          <button type="button" onClick={() => navigate('/shop')} aria-label="Shop" title="Shop">
-            🏪
-          </button>
           <button type="button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
             ⚙
           </button>
@@ -111,9 +101,6 @@ export default function Sidebar({ onOpenNews }: SidebarProps) {
         <div className="sidebar-item" onClick={logout} style={{ cursor: 'pointer' }}>
           <span className="sidebar-item-icon">🚪</span>
           <span>Logout</span>
-        </div>
-        <div className="sidebar-user-info">
-          {user?.name} · {user?.coins} 🪙
         </div>
       </div>
     </aside>

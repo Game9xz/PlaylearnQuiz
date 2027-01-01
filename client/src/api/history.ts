@@ -26,6 +26,7 @@ export async function downloadGameExcel(code: string) {
 export interface ReportPlayer {
   room_player_id: number | string
   player_name: string
+  avatar: string | null
   total_score: number
   final_rank: number | null
   correct: number

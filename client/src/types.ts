@@ -13,7 +13,6 @@ export interface User {
   subject?: string
   studentId?: string
   pin: string
-  coins: number
 }
 
 export interface Answer {
@@ -131,16 +130,3 @@ export interface Homework {
   submissions: HomeworkSubmission[]
 }
 
-export interface BlookSkin {
-  id: string
-  name: string
-  emoji: string
-  badge: string
-  price: number
-  owned: boolean
-}
-
-export interface BlookPack {
-  name: string
-  skins: string[]
-}

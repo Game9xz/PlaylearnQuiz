@@ -1,12 +1,10 @@
-import type { Standing } from '../api/rooms'
-
-const FACES = ['fox', 'panda', 'cat', 'bunny', 'lion', 'frog', 'tiger', 'shark', 'wolf', 'unicorn', 'dragon', 'bot']
-/** รูปผูกกับผู้เล่น จอครูกับจอนักเรียนจึงได้ตัวเดียวกัน */
-export const face = (id: Standing['room_player_id']) => `/game-art/chibi-${FACES[(Number(id) || 0) % FACES.length]}.png`
+import type { RoomPlayer, Standing } from '../api/rooms'
+import { playerSrc } from './avatars'
 
 /** อันดับตอนจบเกม: สามอันดับแรกเป็นวงกลม ที่เหลือเป็นตาราง meId = เน้นแถวของตัวเอง */
-export default function FinalBoard({ rows, unit = 'คะแนน', meId }: {
+export default function FinalBoard({ rows, players, unit = 'คะแนน', meId }: {
   rows: Standing[]
+  players: RoomPlayer[]
   unit?: string
   meId?: number | string
 }) {
@@ -22,7 +20,7 @@ export default function FinalBoard({ rows, unit = 'คะแนน', meId }: {
               </svg>
             )}
             <div className="fb-portrait">
-              <img src={face(row.room_player_id)} alt="" />
+              <img src={playerSrc(players, row.room_player_id)} alt="" />
               <b>{row.rank}</b>
             </div>
             <div className="fb-name">{row.player_name}{isMe(row) && ' (คุณ)'}</div>
@@ -38,7 +36,7 @@ export default function FinalBoard({ rows, unit = 'คะแนน', meId }: {
             {rows.slice(3).map((row) => (
               <li key={row.room_player_id} className={isMe(row) ? 'fb-line is-me' : 'fb-line'}>
                 <span>{row.rank}</span>
-                <img src={face(row.room_player_id)} alt="" />
+                <img src={playerSrc(players, row.room_player_id)} alt="" />
                 <span className="fb-who">{row.player_name}{isMe(row) && ' (คุณ)'}{row.note && <small>{row.note}</small>}</span>
                 <span className="fb-score">{row.total_score} <small>{unit}</small></span>
               </li>

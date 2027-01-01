@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
-import type { LiveQuestion, PlayerSession } from '../api/rooms'
+import type { LiveQuestion } from '../api/rooms'
 import CoopBossScene from '../game/scenes/CoopBossScene'
 import LiveStage, { useCountdown } from './LiveStage'
 import BossBar from './BossBar'
 import QuestionPage from './QuestionPage'
-import { bossSceneState, toAlly, type Boss } from './boss'
+import { bossSceneState, type Boss } from './boss'
 import { formatClock } from './clock'
 import { REVEAL_MS } from './reveal'
 
@@ -36,14 +36,13 @@ type View =
 
 interface Props {
   socket: Socket
-  session: PlayerSession
   started: boolean
   /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอสถานะใหม่ */
   joinCount: number
 }
 
 /** ผู้เล่นโหมด coop boss: ช่วยกันตีบอส ดาเมจ คอมโบ และเวลารอตัดสินที่ server */
-export default function CoopPlay({ socket, session, started, joinCount }: Props) {
+export default function CoopPlay({ socket, started, joinCount }: Props) {
   const [view, setView] = useState<View>({ name: 'loading' })
   const [boss, setBoss] = useState<Boss | null>(null)
   const [damage, setDamage] = useState(0)
@@ -187,7 +186,7 @@ export default function CoopPlay({ socket, session, started, joinCount }: Props)
   return (
     <LiveStage
       modeName="Coop Boss"
-      scene={<CoopBossScene state={bossSceneState([toAlly(session.roomPlayerId, session.name, true)], hit)} />}
+      scene={<CoopBossScene state={bossSceneState(hit)} />}
       timeLeft={0}
       status={status}
       feedback={feedback}

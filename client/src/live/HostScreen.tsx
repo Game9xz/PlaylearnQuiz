@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import type { RoomPlayer, Standing } from '../api/rooms'
+import { avatarSrc, playerSrc } from './avatars'
 
 /** ชื่อไฟล์โลโก้ใน game-art/gamemode ของแต่ละโหมด */
 export const LOGOS: Record<string, string> = {
   classic: 'classic', racing: 'racing', gold_quest: 'goldquest', coop_boss: 'coop-boss-battle', tower_defense: 'tower-defense',
 }
-const SHAPES = ['▲', '◆', '●', '■']
-const COLORS = ['#e0183f', '#1668d9', '#e8890c', '#128f52', '#8b3dd9', '#0e9aa7']
 
 /** จอครูแบบเต็มหน้า ไม่มี sidebar: โลโก้โหมดซ้าย ข้อมูลหลักกลาง ปุ่มขวา */
 export default function HostScreen({ mode, center, actions, children, student = false }: {
@@ -40,12 +39,10 @@ export function LobbyPlayers({ players, onKick, meId }: {
     <>
       <div className="hs-players">
         {players.map((player) => {
-          // สีผูกกับผู้เล่น ไม่เปลี่ยนตามลำดับเมื่อมีคนออก
-          const id = Number(player.room_player_id) || 0
           const isMe = String(player.room_player_id) === String(meId)
           const chip = (
             <>
-              <span className="hs-face" style={{ background: COLORS[id % COLORS.length] }} aria-hidden="true">{SHAPES[id % SHAPES.length]}</span>
+              <img className="hs-face" src={avatarSrc(player.room_player_id, player.avatar)} alt="" />
               <span className="hs-player-name">{player.player_name}</span>
               {isMe && <em className="hs-you">คุณ</em>}
             </>
@@ -70,7 +67,7 @@ export function LobbyPlayers({ players, onKick, meId }: {
 }
 
 /** อันดับสดบนจอครูระหว่างเล่น (ตอนจบเกมใช้ FinalBoard) */
-export function HostBoard({ rows, unit = 'คะแนน' }: { rows: Standing[]; unit?: string }) {
+export function HostBoard({ rows, players, unit = 'คะแนน' }: { rows: Standing[]; players: RoomPlayer[]; unit?: string }) {
   return (
     <section className="hs-board">
       <h1 className="hs-title">ตารางอันดับ</h1>
@@ -78,6 +75,7 @@ export function HostBoard({ rows, unit = 'คะแนน' }: { rows: Standing[]
         {rows.map((row) => (
           <li key={row.room_player_id} className={`hs-line r${row.rank}`}>
             <span className="hs-rank">{row.rank}</span>
+            <img className="hs-face" src={playerSrc(players, row.room_player_id)} alt="" />
             <span className="hs-who">{row.player_name}{row.note && <small>{row.note}</small>}</span>
             <span className="hs-score">{row.total_score} {unit}</span>
           </li>

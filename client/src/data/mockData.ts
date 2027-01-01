@@ -1,4 +1,4 @@
-import type { QuestionBank, GameMode, BlookSkin, BlookPack } from '../types'
+import type { QuestionBank, GameMode } from '../types'
 
 export const GAME_MODES: { id: GameMode; name: string; emoji: string; desc: string }[] = [
   { id: 'classic', name: 'Classic', emoji: '🎯', desc: 'ตอบเร็ว ได้แต้มเยอะ' },
@@ -318,27 +318,4 @@ export const MOCK_BANKS: QuestionBank[] = [
       },
     ],
   },
-]
-
-export const BLOOK_SKINS: BlookSkin[] = [
-  { id: 'Fox', name: 'Fox Spark', emoji: '🦊', badge: 'Starter', price: 0, owned: true },
-  { id: 'Panda', name: 'Panda Pop', emoji: '🐼', badge: 'Cute', price: 0, owned: true },
-  { id: 'Bot', name: 'Robo Byte', emoji: '🤖', badge: 'Rare Tech', price: 120, owned: false },
-  { id: 'Frog', name: 'Froggy Rush', emoji: '🐸', badge: 'Event', price: 80, owned: false },
-  { id: 'Cat', name: 'Cat Flash', emoji: '🐱', badge: 'Epic Neon', price: 180, owned: false },
-  { id: 'Dragon', name: 'Mini Dragon', emoji: '🐲', badge: 'Hero Flame', price: 300, owned: false },
-  { id: 'Wolf', name: 'Moon Wolf', emoji: '🐺', badge: 'Hunter', price: 250, owned: false },
-  { id: 'Unicorn', name: 'Unicorn', emoji: '🦄', badge: 'Legend', price: 500, owned: false },
-  { id: 'Bunny', name: 'Cotton Bunny', emoji: '🐰', badge: 'Fluffy', price: 100, owned: false },
-  { id: 'Tiger', name: 'Tiger Bolt', emoji: '🐯', badge: 'Champ', price: 220, owned: false },
-  { id: 'Lion', name: 'Lion King', emoji: '🦁', badge: 'Royal', price: 280, owned: false },
-  { id: 'Shark', name: 'Shark Dive', emoji: '🦈', badge: 'Ocean', price: 200, owned: false },
-]
-
-export const BLOOK_PACKS: BlookPack[] = [
-  { name: 'Starter Pack', skins: ['Fox', 'Panda'] },
-  { name: 'Nature Pack', skins: ['Frog', 'Wolf', 'Bunny'] },
-  { name: 'Fantasy Pack', skins: ['Dragon', 'Unicorn', 'Lion'] },
-  { name: 'Adventure Pack', skins: ['Tiger', 'Cat', 'Bot'] },
-  { name: 'Ocean Pack', skins: ['Shark'] },
 ]

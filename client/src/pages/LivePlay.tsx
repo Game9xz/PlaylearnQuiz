@@ -5,10 +5,10 @@ import Button from '../components/Button'
 import { createSocket } from '../api/socket'
 import type { LiveQuestion, PlayerSession, RoomPlayer, Standing } from '../api/rooms'
 import HostScreen, { LobbyPlayers } from '../live/HostScreen'
-import LiveStage, { useCountdown } from '../live/LiveStage'
+import { useCountdown } from '../live/LiveStage'
 import QuestionPage from '../live/QuestionPage'
-import { REVEAL_MS } from '../live/reveal'
 import FinalBoard from '../live/FinalBoard'
+import AvatarPicker from '../live/AvatarPicker'
 import RacePlay from '../live/RacePlay'
 import GoldPlay from '../live/GoldPlay'
 import CoopPlay from '../live/CoopPlay'
@@ -48,9 +48,6 @@ export default function LivePlay() {
   const [correct, setCorrect] = useState<string>()
   // ข้อปัจจุบันปิดแล้ว (เฉลยอาจไม่ถูกส่งมาถ้าครูปิดไว้)
   const [ended, setEnded] = useState(false)
-  /** ข้อปิดและดูผลครบเวลาแล้ว สลับไปฉากเกมระหว่างรอข้อถัดไป */
-  const [resting, setResting] = useState(false)
-  const restTimer = useRef<number>()
   const [me, setMe] = useState<Standing>()
   const [score, setScore] = useState(0)
   const [feedback, setFeedback] = useState<{ correct: boolean; text: string } | null>(null)
@@ -93,6 +90,8 @@ export default function LivePlay() {
       setJoinCount((count) => count + 1)
     })
     socket.on('player-list-updated', ({ players: list }) => setPlayers(list))
+    socket.on('player-avatar', ({ room_player_id, avatar }) => setPlayers((list) =>
+      list.map((p) => (String(p.room_player_id) === String(room_player_id) ? { ...p, avatar } : p))))
     socket.on('game-started', () => setStarted(true))
     socket.on('join-room-error', ({ message }) => leave(message))
     socket.on('kicked', () => leave('คุณถูกนำออกจากห้อง'))
@@ -101,8 +100,6 @@ export default function LivePlay() {
       setSelected(undefined)
       setCorrect(undefined)
       setEnded(false)
-      window.clearTimeout(restTimer.current)
-      setResting(false)
       setFeedback(null)
       setAlreadyAnswered(Boolean(question.already_answered))
       setCurrent({ question, durationMs: question.remaining_ms ?? question.time_limit * 1000 })
@@ -118,8 +115,6 @@ export default function LivePlay() {
     socket.on('question-ended', (result: { correct_option_key?: string; me?: Standing }) => {
       setCorrect(result.correct_option_key)
       setEnded(true)
-      window.clearTimeout(restTimer.current)
-      restTimer.current = window.setTimeout(() => setResting(true), REVEAL_MS)
       setMe(result.me)
       if (result.me) setScore(result.me.total_score)
     })
@@ -130,7 +125,6 @@ export default function LivePlay() {
     })
 
     return () => {
-      window.clearTimeout(restTimer.current)
       socket.disconnect()
     }
   }, [session, navigate])
@@ -163,7 +157,7 @@ export default function LivePlay() {
         actions={<button type="button" className="hs-btn is-green" onClick={() => navigate('/join')}>เล่นอีกครั้ง</button>}
       >
         {boss && <BossOutcome boss={boss} />}
-        <FinalBoard rows={board.map(towerNote)} unit={scoreUnit(mode)} meId={session.roomPlayerId} />
+        <FinalBoard players={players} rows={board.map(towerNote)} unit={scoreUnit(mode)} meId={session.roomPlayerId} />
       </HostScreen>
     )
   }
@@ -185,6 +179,12 @@ export default function LivePlay() {
           </div>
         ) : (
           <>
+            <AvatarPicker
+              name={session.name}
+              id={session.roomPlayerId}
+              avatar={players.find((p) => String(p.room_player_id) === String(session.roomPlayerId))?.avatar}
+              onPick={(avatar) => socketRef.current?.emit('set-avatar', { avatar })}
+            />
             <div><span className="hs-pill">👥 ผู้เล่น {connected.length} คน</span></div>
             <LobbyPlayers players={connected} meId={session.roomPlayerId} />
           </>
@@ -210,9 +210,9 @@ export default function LivePlay() {
           {mode === 'racing' && socketRef.current ? (
             <RacePlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
           ) : mode === 'gold_quest' && socketRef.current ? (
-            <GoldPlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+            <GoldPlay socket={socketRef.current} started={started} joinCount={joinCount} />
           ) : mode === 'coop_boss' && socketRef.current ? (
-            <CoopPlay socket={socketRef.current} session={session} started={started} joinCount={joinCount} />
+            <CoopPlay socket={socketRef.current} started={started} joinCount={joinCount} />
           ) : mode === 'tower_defense' && socketRef.current ? (
             <TdPlay
               socket={socketRef.current}
@@ -223,26 +223,20 @@ export default function LivePlay() {
               onAnimating={setAnimating}
             />
           ) : current ? (
-            resting ? (
-              <>
-                <LiveStage timeLeft={0} score={score} feedback={feedback} />
-                <p className="muted" style={{ textAlign: 'center' }}>รอข้อถัดไป...</p>
-              </>
-            ) : (
-              <QuestionPage
-                question={current.question}
-                timeLeft={ended ? 0 : timeLeft}
-                status={`⭐ ${score}`}
-                chips={[
-                  `ข้อ ${current.question.question_order}`,
-                  ...(!ended && alreadyAnswered ? ['ตอบข้อนี้ไปแล้ว'] : []),
-                ]}
-                selected={selected}
-                correct={correct}
-                feedback={feedback}
-                onAnswer={canAnswer ? answer : undefined}
-              />
-            )
+            <QuestionPage
+              question={current.question}
+              timeLeft={ended ? 0 : timeLeft}
+              status={`⭐ ${score}`}
+              chips={[
+                `ข้อ ${current.question.question_order}`,
+                ...(!ended && alreadyAnswered ? ['ตอบข้อนี้ไปแล้ว'] : []),
+                ...(ended ? ['รอข้อถัดไป...'] : []),
+              ]}
+              selected={selected}
+              correct={correct}
+              feedback={feedback}
+              onAnswer={canAnswer ? answer : undefined}
+            />
           ) : (
             !error && (
               <div className="panel" style={{ textAlign: 'center', padding: 48 }}>

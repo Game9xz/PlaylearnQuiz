@@ -58,7 +58,6 @@ export default function Profile() {
             </dl>
             <div className="profile-status-pills">
               <span className="profile-active-status">✅ Active</span>
-              <span className="profile-coins-status">🪙 {user.coins.toLocaleString()} Coins</span>
             </div>
           </section>
         </div>
