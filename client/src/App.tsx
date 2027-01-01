@@ -12,7 +12,6 @@ import Host from './pages/Host'
 import Join from './pages/Join'
 import Profile from './pages/Profile'
 import Favorites from './pages/Favorites'
-import Shop from './pages/Shop'
 import AssignHomework from './pages/AssignHomework'
 import Assignments from './pages/Assignments'
 import History from './pages/History'
@@ -21,7 +20,6 @@ import HomeworkPlay from './pages/HomeworkPlay'
 import Settings from './pages/Settings'
 import EditInfoAction from './pages/EditInfoAction'
 import LegalPage from './pages/LegalPage'
-import StudentHome from './pages/StudentHome'
 import Shell from './components/Shell'
 import LiveHost from './pages/LiveHost'
 import HistoryDetail from './pages/HistoryDetail'
@@ -107,12 +105,10 @@ export default function App() {
             <Route path="/settings" element={<Protected><Settings /></Protected>} />
             <Route path="/settings/edit-info/:action" element={<Protected><EditInfoAction /></Protected>} />
             <Route path="/legal/:documentId" element={<Protected><LegalPage /></Protected>} />
-            <Route path="/blooks" element={<Protected><StudentHome showDailyBonus={false} /></Protected>} />
             <Route
               path="/favorites"
               element={<Protected><Favorites /></Protected>}
             />
-            <Route path="/shop" element={<Protected><Shop /></Protected>} />
           </Routes>
         </BrowserRouter>
       </ToastProvider>

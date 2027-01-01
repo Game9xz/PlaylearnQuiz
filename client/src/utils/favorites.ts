@@ -9,6 +9,7 @@ export interface FavoriteSet {
   set_id: number | string
   title: string
   description: string | null
+  cover_url: string | null
   owner_name: string
   is_mine: boolean
   question_count: number

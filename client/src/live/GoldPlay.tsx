@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Socket } from 'socket.io-client'
-import type { LiveQuestion, PlayerSession } from '../api/rooms'
+import type { LiveQuestion } from '../api/rooms'
 import GoldQuestScene, { type ChestReward } from '../game/scenes/GoldQuestScene'
 import { useToast } from '../components/Toast'
 import LiveStage, { useCountdown } from './LiveStage'
 import QuestionPage from './QuestionPage'
 import { REVEAL_MS } from './reveal'
-import { toRacer } from './race'
 import { formatClock } from './clock'
 
 /** เวลาโชว์ผลก่อนไปขั้นถัดไป */
@@ -35,14 +34,13 @@ type View =
 
 interface Props {
   socket: Socket
-  session: PlayerSession
   started: boolean
   /** เพิ่มทุกครั้งที่เข้าห้องสำเร็จ (รวมตอนต่อกลับ) เพื่อขอสถานะใหม่ */
   joinCount: number
 }
 
 /** ผู้เล่นโหมด Gold Quest: ตอบถูกได้เปิดหีบ ผลหีบ ทอง และเวลาตัดสินที่ server */
-export default function GoldPlay({ socket, session, started, joinCount }: Props) {
+export default function GoldPlay({ socket, started, joinCount }: Props) {
   const { toast } = useToast()
   const [view, setView] = useState<View>({ name: 'loading' })
   const [gold, setGold] = useState(0)
@@ -154,7 +152,6 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
     return () => window.clearTimeout(timeout)
   }, [view, selected, requestNext])
 
-  const me = toRacer(session.roomPlayerId, session.name, 0, 1, true)
   const openChest = (chest: number) => {
     if (!socket.connected || picked) return
     setPicked(true)
@@ -197,7 +194,7 @@ export default function GoldPlay({ socket, session, started, joinCount }: Props)
       modeName="Gold Quest"
       scene={(
         <GoldQuestScene
-          state={{ players: [me], currentPlayerId: me.id, chestPhase: view.name === 'chest' && !picked }}
+          state={{ chestPhase: view.name === 'chest' && !picked }}
           opened={opened}
           onPickChest={openChest}
         />

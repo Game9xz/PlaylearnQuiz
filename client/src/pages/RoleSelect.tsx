@@ -26,7 +26,7 @@ export default function RoleSelect() {
           <div className="role-card student" onClick={() => select('student')}>
             <div style={{ fontSize: 64, marginBottom: 12 }}>🧑‍🎓</div>
             <h2>Student</h2>
-            <p>เข้าห้องด้วยรหัส เก็บ Coins และปลดล็อกสกิน</p>
+            <p>เข้าห้องด้วยรหัส แล้วเลือกตัวละครของคุณ</p>
             <Button block>📝 สมัครสมาชิก นักเรียน/นิสิต</Button>
           </div>
         </div>

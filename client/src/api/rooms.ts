@@ -24,6 +24,7 @@ export interface RoomPlayer {
   room_player_id: number | string
   player_name: string
   connection_status: string
+  avatar?: string | null
 }
 
 export interface Standing {

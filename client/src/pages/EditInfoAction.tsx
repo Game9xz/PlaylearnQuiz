@@ -228,7 +228,7 @@ export default function EditInfoAction() {
           {actionId === 'delete-account' && (
             <>
               <p className="account-action-description account-action-warning">
-                การลบบัญชีจะลบข้อมูลเข้าสู่ระบบและข้อมูล Blook ของบัญชีนี้ออกจากอุปกรณ์ ประวัติเกมและการบ้านที่แชร์ไว้จะยังคงอยู่
+                การลบบัญชีจะลบข้อมูลเข้าสู่ระบบของบัญชีนี้ออกจากอุปกรณ์ ประวัติเกมและการบ้านที่แชร์ไว้จะยังคงอยู่
               </p>
               <form className="account-action-form" onSubmit={submitDeleteAccount}>
                 <label htmlFor="confirm-account-name">Type your username to confirm</label>

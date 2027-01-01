@@ -1,0 +1,13 @@
+/** ต้องตรงกับ server/src/games/avatars.ts */
+export const AVATARS = ['fox', 'panda', 'cat', 'bunny', 'lion', 'frog', 'tiger', 'shark', 'wolf', 'unicorn', 'dragon', 'bot']
+
+/** ยังไม่เลือก = ตัวที่ผูกกับเลขผู้เล่น จอครูกับจอนักเรียนจึงได้ตัวเดียวกัน */
+export const avatarOf = (id: number | string, avatar?: string | null) =>
+  avatar || AVATARS[(Number(id) || 0) % AVATARS.length]
+
+export const avatarSrc = (id: number | string, avatar?: string | null) =>
+  `/game-art/chibi-${avatarOf(id, avatar)}.png`
+
+/** หาตัวละครของแถวอันดับจากรายชื่อผู้เล่น (อันดับจาก server ไม่ได้ส่งตัวละครมา) */
+export const playerSrc = (players: { room_player_id: number | string; avatar?: string | null }[], id: number | string) =>
+  avatarSrc(id, players.find((p) => String(p.room_player_id) === String(id))?.avatar)

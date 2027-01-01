@@ -14,26 +14,24 @@ const STUDENT_SEARCH_ITEMS: SearchItem[] = [
   { path: '/history', label: 'History', icon: '↺' },
   { path: '/assignments', label: 'Homework', icon: '📄' },
   { path: '/settings', label: 'Settings', icon: '⚙' },
+  { path: '/profile', label: 'Profile', icon: '👤' },
 ]
 
 const TEACHER_SEARCH_ITEMS: SearchItem[] = [
   { path: '/banks/new', label: 'Set Creator', icon: '✏️' },
-  { path: '/blooks', label: 'Blooks', icon: '🎒' },
   { path: '/settings', label: 'Settings', icon: '⚙' },
+  { path: '/profile', label: 'Profile', icon: '👤' },
 ]
 
 const SEARCH_TERMS: Record<string, string> = {
   Discover: 'discover explore ค้นหา ค้นพบ',
   'Set Creator': 'create set สร้างชุดคำถาม',
   'My Sets': 'my set ชุดคำถามของฉัน',
-  'My Blooks': 'blooks collection',
-  Blooks: 'collection',
   Favorites: 'favorite saved รายการโปรด',
   History: 'ประวัติ',
   Homework: 'assignment การบ้าน',
   Settings: 'setting ตั้งค่า',
   Profile: 'โปรไฟล์ บัญชี',
-  Shop: 'ร้านค้า',
   Play: 'host game เกม',
   Join: 'เข้าร่วม ห้อง เกม',
 }
@@ -119,9 +117,10 @@ export default function Topbar({ title }: TopbarProps) {
             </div>
           )}
         </div>
-        <span className="pill" style={{ background: 'linear-gradient(180deg,#fff8d9,#ffe992)' }}>
-          🪙 {user?.coins}
-        </span>
+        <button type="button" className="topbar-profile" onClick={() => navigate('/profile')} title="โปรไฟล์">
+          <span aria-hidden="true">{isStudent ? '🧑‍🎓' : '👩‍🏫'}</span>
+          <strong>{user?.name}</strong>
+        </button>
       </div>
     </header>
   )

@@ -1,19 +1,9 @@
-export type Team = 'ember' | 'wave'
-
 export interface Racer {
   id: string
   name: string
   avatar: string
   progress: number
   lane: number
-  isCurrent: boolean
-}
-
-export interface Ally {
-  id: string
-  name: string
-  avatar: string
-  team: Team
   isCurrent: boolean
 }
 
@@ -36,7 +26,6 @@ export interface SceneState {
   classicMood: 'neutral' | 'happy' | 'sad'
   racers: Racer[]
   chestPhase: boolean
-  allies: Ally[]
   feedback: { correct: boolean; text: string } | null
   barrageTick: number
   currentIndex: number

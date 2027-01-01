@@ -146,7 +146,7 @@ export default function Signup() {
             <p style={{ color: 'rgba(255,255,255,0.92)', margin: '8px 0 0', fontSize: 14, fontWeight: 700 }}>
               {isTeacher
                 ? 'สร้างชุดคำถาม จัดการห้องเรียน และเปิดเกมสด'
-                : 'เข้าห้องด้วยรหัส เก็บ Coins และปลดล็อกสกิน'}
+                : 'เข้าห้องด้วยรหัส แล้วเลือกตัวละครของคุณ'}
             </p>
           </div>
 

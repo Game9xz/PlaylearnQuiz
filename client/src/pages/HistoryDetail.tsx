@@ -5,7 +5,7 @@ import { confirmDanger, useToast } from '../components/Toast'
 import { errorMessage } from '../api/http'
 import { deleteGameHistory, downloadGameExcel, getGameReport, type GameReport } from '../api/history'
 import { MODE_LABELS } from '../admin/shared'
-import { face } from '../live/FinalBoard'
+import { avatarSrc } from '../live/avatars'
 import { LOGOS } from '../live/HostScreen'
 import { gameDate } from '../live/OnlineHistory'
 import { scoreUnit } from '../live/units'
@@ -106,7 +106,7 @@ export default function HistoryDetail() {
                     return (
                       <tr key={player.room_player_id}>
                         <td>{player.final_rank ?? '-'}</td>
-                        <td><span className="hy-who"><img src={face(player.room_player_id)} alt="" />{player.player_name}</span></td>
+                        <td><span className="hy-who"><img src={avatarSrc(player.room_player_id, player.avatar)} alt="" />{player.player_name}</span></td>
                         <td>
                           <div className="hy-acc">
                             <b>{rate}%</b>

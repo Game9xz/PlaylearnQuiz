@@ -62,8 +62,8 @@ export default function Welcome() {
           <article className="landing-feature-card">
             <span className="landing-feature-icon" aria-hidden="true">🪙</span>
             <div>
-              <h2>Collect rewards</h2>
-              <p>Earn coins and unlock fun Blooks.</p>
+              <h2>Pick your character</h2>
+              <p>Choose a character and climb the leaderboard.</p>
             </div>
           </article>
         </section>

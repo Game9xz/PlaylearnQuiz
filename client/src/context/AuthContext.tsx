@@ -16,8 +16,6 @@ interface AuthContextValue {
   updateUser: (updates: Partial<Pick<User, 'name' | 'email' | 'role' | 'pin'>>) => boolean
   deleteAccount: () => void
   logout: () => void
-  addCoins: (amount: number) => void
-  spendCoins: (amount: number) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -92,10 +90,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const id = `${serverRole}_${data.user.user_id}`
     const users = loadUsers()
     const saved = users.find((u) => u.id === id)
-    // coins, วันเกิด ฯลฯ ยังเก็บในเครื่อง
+    // วันเกิด โรงเรียน ฯลฯ ยังเก็บในเครื่อง
     const account: User = {
       joinedAt: new Date().toISOString(),
-      coins: 50,
       ...saved,
       ...extra,
       id,
@@ -157,9 +154,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const deleteAccount: AuthContextValue['deleteAccount'] = () => {
     if (!user) return
     saveUsers(loadUsers().filter((savedUser) => savedUser.id !== user.id))
-    localStorage.removeItem(`playlearn_blooks_${user.id}`)
-    localStorage.removeItem(`playlearn_selected_blook_${user.id}`)
-    localStorage.removeItem(`playlearn_bonus_${user.id}`)
     persist(null)
   }
 
@@ -169,25 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persist(null)
   }
 
-  const addCoins: AuthContextValue['addCoins'] = (amount) => {
-    if (!user || !Number.isFinite(amount) || amount <= 0) return
-    const updated = { ...user, coins: user.coins + amount }
-    const users = loadUsers().map((u) => (u.id === user.id ? updated : u))
-    saveUsers(users)
-    persist(updated)
-  }
-
-  const spendCoins: AuthContextValue['spendCoins'] = (amount) => {
-    if (!user || !Number.isFinite(amount) || amount <= 0 || user.coins < amount) return false
-    const updated = { ...user, coins: user.coins - amount }
-    const users = loadUsers().map((u) => (u.id === user.id ? updated : u))
-    saveUsers(users)
-    persist(updated)
-    return true
-  }
-
   return (
-    <AuthContext.Provider value={{ user, login, register, updateUser, deleteAccount, logout, addCoins, spendCoins }}>
+    <AuthContext.Provider value={{ user, login, register, updateUser, deleteAccount, logout }}>
       {children}
     </AuthContext.Provider>
   )
