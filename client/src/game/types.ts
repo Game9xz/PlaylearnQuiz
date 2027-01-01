@@ -21,9 +21,6 @@ export interface TowerTypeInfo {
 
 /** ข้อมูลที่ฉากแต่ละโหมดใช้วาด แต่ละฉากเลือกเฉพาะช่องที่ต้องการ */
 export interface SceneState {
-  players: { id: string; name: string; avatar: string }[]
-  currentPlayerId: string
-  classicMood: 'neutral' | 'happy' | 'sad'
   racers: Racer[]
   chestPhase: boolean
   feedback: { correct: boolean; text: string } | null

@@ -17,8 +17,13 @@ export default function Join() {
 
   const enter = async () => {
     if (busy) return
+    // รหัสการบ้านมี 6 ตัว กรอกชื่อในหน้าการบ้าน
+    if (code.length === 6) {
+      navigate(`/homework/play/${code}`)
+      return
+    }
     if (code.length !== 8) {
-      toast('รหัสห้องมี 8 ตัว')
+      toast('รหัสห้องมี 8 ตัว รหัสการบ้านมี 6 ตัว')
       return
     }
     if (!name.trim()) {
@@ -73,7 +78,7 @@ export default function Join() {
           </div>
           <Button variant="pink" size="lg" block disabled={busy} onClick={() => { void enter() }}><Icon name="meeting_room" /> เข้าห้อง</Button>
           <p className="muted" style={{ textAlign: 'center', marginTop: 12 }}>
-            กรอกรหัสห้องที่ได้รับจากโฮสต์
+            กรอกรหัสห้องหรือรหัสการบ้านที่ได้รับจากครู
           </p>
         </div>
       </div>

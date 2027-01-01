@@ -3,7 +3,7 @@ import WorldSprite from '../WorldSprite'
 import { unitsToPx, worldLeft, worldTop } from '../stageMath'
 
 const GROUND_Y = -2.2
-const BOSS_HEIGHT = 3.2
+const BOSS_HEIGHT = 5
 
 /** โหมด Co-op Boss Battle — มังกรกลางฉาก กระสุนยิงเข้ามาจากซ้ายเมื่อทีมตอบถูก (React + CSS) */
 export default function CoopBossScene({ state }: { state: Pick<SceneState, 'feedback' | 'barrageTick' | 'currentIndex'> }) {
@@ -25,7 +25,7 @@ export default function CoopBossScene({ state }: { state: Pick<SceneState, 'feed
       {bulletCount > 0 && Array.from({ length: bulletCount }).map((_, index) => {
         // ระยะบินของกระสุนประมาณ 9 หน่วย เริ่มที่ -9 จึงจบที่ตัวบอส
         const startX = -9 + (index - (bulletCount - 1) / 2) * 0.5
-        const y = -1.2 + ((index % 3) - 1) * 0.6
+        const y = GROUND_Y + BOSS_HEIGHT / 2 + ((index % 3) - 1) * 0.6
         return (
           <div
             key={`${state.currentIndex}-${state.barrageTick}-${index}`}

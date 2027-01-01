@@ -90,43 +90,4 @@ export interface QuestionAnswerHistory {
 }
 
 /* ===== Homework / Assignments ===== */
-export type GoalType = 'correct' | 'questions'
-
-export interface QuestionResult {
-  questionId: string
-  questionText: string
-  correct: boolean
-  selectedAnswerId?: string
-  selectedAnswerText?: string
-}
-
-export interface HomeworkSubmission {
-  id: string
-  studentId: string
-  studentName: string
-  startedAt: number
-  completedAt?: number
-  correctCount: number
-  totalAnswered: number
-  timePlayed: number // seconds
-  questionResults: QuestionResult[]
-}
-
-export interface Homework {
-  id: string
-  joinCode: string
-  bankId: string
-  bankTitle: string
-  bankCover?: string
-  bankQuestionCount: number
-  title: string
-  dueDate: number
-  goalType: GoalType
-  goalValue: number
-  allowStudentAccounts: boolean
-  allowAllGameModes: boolean
-  createdAt: number
-  createdBy: string
-  submissions: HomeworkSubmission[]
-}
 

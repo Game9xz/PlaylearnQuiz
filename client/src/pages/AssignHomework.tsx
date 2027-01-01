@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { useToast } from '../components/Toast'
-import { useAuth } from '../context/AuthContext'
-import { getQuestionBanks } from '../utils/questionBanks'
-import { createHomework } from '../utils/homework'
-import type { GoalType } from '../types'
 import Icon from '../components/Icon'
+import { useToast } from '../components/Toast'
+import { createHomework } from '../api/homework'
+import { errorMessage } from '../api/http'
+import { getQuestionBanks, usesServerBanks } from '../utils/questionBanks'
 
 function toDatetimeLocal(ts: number): string {
   const d = new Date(ts)
@@ -19,189 +18,94 @@ export default function AssignHomework() {
   const { bankId } = useParams()
   const navigate = useNavigate()
   const { toast } = useToast()
-  const { user } = useAuth()
 
   const bank = getQuestionBanks().find((b) => b.id === bankId)
 
-  const [dueDate, setDueDate] = useState<string>(toDatetimeLocal(Date.now() + 24 * 60 * 60 * 1000))
-  const [title, setTitle] = useState<string>(bank ? `${bank.title} HW` : 'Homework')
-  const [goalType, setGoalType] = useState<GoalType>('correct')
-  const [goalValue, setGoalValue] = useState<number>(10)
-  const [allowStudentAccounts, setAllowStudentAccounts] = useState(true)
-  const [allowAllGameModes, setAllowAllGameModes] = useState(true)
+  const [dueDate, setDueDate] = useState(() => toDatetimeLocal(Date.now() + 24 * 60 * 60 * 1000))
+  const [title, setTitle] = useState(bank ? `การบ้าน ${bank.title}`.slice(0, 100) : '')
+  const [allowRetake, setAllowRetake] = useState(false)
+  const [showAnswer, setShowAnswer] = useState(true)
+  const [busy, setBusy] = useState(false)
 
-  if (!bank || bank.blocked) {
+  const problem = !usesServerBanks()
+    ? 'การสั่งการบ้านใช้ได้เฉพาะบัญชีครู'
+    : !bank
+      ? 'ไม่พบชุดคำถาม'
+      : bank.blocked
+        ? 'ชุดคำถามนี้ถูกแอดมินถอด ใช้สั่งการบ้านไม่ได้'
+        : ''
+
+  if (!bank || problem) {
     return (
-      <Shell title="Assign Homework">
+      <Shell title="สั่งการบ้าน">
         <div className="panel" style={{ textAlign: 'center', padding: 60 }}>
           <div style={{ fontSize: 48, marginBottom: 12 }}><Icon name="help" /></div>
-          <p className="muted">{bank ? 'ชุดคำถามนี้ถูกแอดมินถอด ใช้สั่งการบ้านไม่ได้' : 'ไม่พบชุดคำถาม'}</p>
+          <p className="muted">{problem}</p>
           <Button variant="primary" onClick={() => navigate('/banks')}>กลับไป My Sets</Button>
         </div>
       </Shell>
     )
   }
 
-  const handleAssign = () => {
-    const dueTs = new Date(dueDate).getTime()
-    if (!Number.isFinite(dueTs) || dueTs <= Date.now()) {
-      toast('กรุณาเลือกวันครบกำหนด')
-      return
+  const assign = async () => {
+    const due = new Date(dueDate)
+    if (!(due.getTime() > Date.now())) return toast('กรุณาเลือกวันครบกำหนด')
+    if (!title.trim()) return toast('กรุณาตั้งชื่อการบ้าน')
+    if (bank.questions.length === 0) return toast('ชุดคำถามนี้ยังไม่มีคำถาม กรุณาเพิ่มคำถามก่อน')
+
+    setBusy(true)
+    try {
+      const homework = await createHomework({
+        set_id: bank.id,
+        title: title.trim(),
+        due_at: due.toISOString(),
+        allow_retake: allowRetake,
+        show_answer: showAnswer,
+      })
+      toast('สร้างการบ้านสำเร็จ!')
+      navigate(`/homework/${homework.homework_id}`)
+    } catch (error) {
+      toast(errorMessage(error), 'error')
+      setBusy(false)
     }
-    if (!title.trim()) {
-      toast('กรุณาตั้งชื่อการบ้าน')
-      return
-    }
-    if (!Number.isInteger(goalValue) || goalValue <= 0) {
-      toast('กรุณากำหนดเป้าหมายมากกว่า 0')
-      return
-    }
-    if (bank.questions.length === 0) {
-      toast('ชุดคำถามนี้ยังไม่มีคำถาม กรุณาเพิ่มคำถามก่อน')
-      return
-    }
-    const hw = createHomework({
-      bankId: bank.id,
-      bankTitle: bank.title,
-      bankCover: bank.cover,
-      bankQuestionCount: bank.questions.length,
-      title: title.trim(),
-      dueDate: dueTs,
-      goalType,
-      goalValue,
-      allowStudentAccounts,
-      allowAllGameModes,
-      createdBy: user?.name ?? 'Teacher',
-    })
-    toast('สร้างการบ้านสำเร็จ!')
-    navigate(`/homework/${hw.id}`)
   }
 
-  return (
-    <Shell title="Assign Homework">
-      <div style={{ maxWidth: 820, margin: '0 auto' }}>
-        <h1 className="h1" style={{ marginBottom: 20 }}>Assign Homework</h1>
+  const toggle = (label: string, hint: string, value: boolean, change: (next: boolean) => void) => (
+    <div className="row-between">
+      <div>
+        <div className="h3">{label}</div>
+        <div className="muted" style={{ fontSize: 13 }}>{hint}</div>
+      </div>
+      <button type="button" className={`switch ${value ? 'on' : ''}`} onClick={() => change(!value)} aria-label={label} aria-pressed={value} />
+    </div>
+  )
 
-        {/* Bank preview */}
-        <div className="panel" style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 24 }}>
-          <div
-            className="assign-bank-cover"
-            style={{ backgroundImage: bank.cover }}
-          />
+  return (
+    <Shell title="สั่งการบ้าน">
+      <div style={{ maxWidth: 820, margin: '0 auto' }}>
+        <div className="panel" style={{ display: 'flex', gap: 16, alignItems: 'center', marginBottom: 16 }}>
+          <div className="assign-bank-cover" style={{ backgroundImage: bank.cover }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2 className="h2" style={{ margin: 0 }}>{bank.title}</h2>
-            <div className="muted" style={{ fontSize: 14, marginTop: 4 }}>
-              <Icon name="play_arrow" /> {bank.plays.toLocaleString()} &nbsp; <Icon name="star" /> 0 &nbsp; <Icon name="person" /> {bank.author}
-            </div>
-            <div style={{ marginTop: 8 }}>
-              <span className="chip">{bank.questions.length} Questions</span>
-            </div>
+            <div className="muted" style={{ fontSize: 14, marginTop: 4 }}><Icon name="help" /> {bank.questions.length} ข้อ</div>
           </div>
         </div>
 
-        {/* Settings */}
         <div className="panel">
-          <h2 className="h2" style={{ marginTop: 0 }}>Homework Settings</h2>
-          <p className="muted" style={{ marginTop: -6, marginBottom: 24 }}>
-            Assigning Homework allows students to complete a game on their own time. You'll be given a link and QR code
-            that is valid for the time specified below. When students use this link, they'll be able to play the game
-            and answer questions. Then, you'll get live updates on their progress and performance.
-          </p>
-
           <div className="stack" style={{ gap: 24 }}>
-            {/* Due Date */}
             <div>
-              <label className="h3">Due Date</label>
-              <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>
-                Schedule for up to 14 days (or up to 365 days for Plus users)
-              </div>
-              <input
-                type="datetime-local"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                style={{ maxWidth: 320 }}
-              />
+              <label className="h3" htmlFor="hw-title" style={{ display: 'block' }}>ชื่อการบ้าน</label>
+              <input id="hw-title" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
             </div>
-
-            {/* Homework Title */}
             <div>
-              <label className="h3">Homework Title</label>
-              <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>
-                This will be the displayed name of the assignment
-              </div>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Homework title"
-              />
+              <label className="h3" htmlFor="hw-due" style={{ display: 'block' }}>หมดเขตส่ง</label>
+              <input id="hw-due" type="datetime-local" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ maxWidth: 320 }} />
             </div>
-
-            {/* Homework Goal */}
-            <div>
-              <label className="h3">Homework Goal</label>
-              <div className="goal-toggle">
-                <button
-                  className={`goal-toggle-btn ${goalType === 'correct' ? 'active' : ''}`}
-                  onClick={() => setGoalType('correct')}
-                >
-                  Correct Answers
-                </button>
-                <button
-                  className={`goal-toggle-btn ${goalType === 'questions' ? 'active' : ''}`}
-                  onClick={() => setGoalType('questions')}
-                >
-                  Questions
-                </button>
-              </div>
-              <div className="muted" style={{ fontSize: 13, marginTop: 8, marginBottom: 6 }}>
-                {goalType === 'correct'
-                  ? 'Students must correctly answer this number of questions to complete the assignment'
-                  : 'Students must answer this number of questions to complete the assignment'}
-              </div>
-              <input
-                type="number"
-                min={1}
-                value={goalValue}
-                onChange={(e) => setGoalValue(Math.max(1, Number(e.target.value) || 1))}
-                style={{ width: 140 }}
-              />
-            </div>
-
-            {/* Allow Student Accounts */}
-            <div className="row-between">
-              <div>
-                <div className="h3">Allow Student Accounts</div>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  Disabling this option will hide account creation options from students (enabled is recommended)
-                </div>
-              </div>
-              <button
-                className={`switch ${allowStudentAccounts ? 'on' : ''}`}
-                onClick={() => setAllowStudentAccounts((v) => !v)}
-                aria-label="toggle allow student accounts"
-              />
-            </div>
-
-            {/* Allow All Game Modes */}
-            <div className="row-between">
-              <div>
-                <div className="h3">Allow All Game Modes</div>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  Students will be able to play any homework game mode when enabled
-                </div>
-              </div>
-              <button
-                className={`switch ${allowAllGameModes ? 'on' : ''}`}
-                onClick={() => setAllowAllGameModes((v) => !v)}
-                aria-label="toggle allow all game modes"
-              />
-            </div>
+            {toggle('ให้ทำซ้ำได้', 'นักเรียนทำใหม่ได้จนถึงหมดเขต ระบบเก็บคะแนนรอบที่ดีที่สุด', allowRetake, setAllowRetake)}
+            {toggle('เฉลยเมื่อตอบผิด', 'แสดงข้อที่ถูกทันทีหลังนักเรียนตอบผิด', showAnswer, setShowAnswer)}
           </div>
-
           <div style={{ marginTop: 28 }}>
-            <Button variant="cyan" onClick={handleAssign}>
-              Assign Now
-            </Button>
+            <Button variant="cyan" disabled={busy} onClick={() => { void assign() }}>สั่งการบ้าน</Button>
           </div>
         </div>
       </div>

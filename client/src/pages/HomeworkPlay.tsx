@@ -1,221 +1,227 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import Shell from '../components/Shell'
 import Button from '../components/Button'
-import { useToast } from '../components/Toast'
-import { getHomeworkByJoinCode, addSubmission } from '../utils/homework'
-import { getQuestionBanks } from '../utils/questionBanks'
-import type { QuestionResult } from '../types'
-import { addGameHistory } from '../utils/history'
 import Icon from '../components/Icon'
+import QuestionPage from '../live/QuestionPage'
+import { useCountdown } from '../live/LiveStage'
+import {
+  answerHomework,
+  getHomeworkInfo,
+  getHomeworkQuestion,
+  startHomework,
+  type HomeworkInfo,
+  type HomeworkQuestion,
+  type HomeworkState,
+} from '../api/homework'
+import { ApiError, errorMessage } from '../api/http'
 
+interface Current {
+  question: HomeworkQuestion
+  index: number
+  remainingMs: number
+  receivedAt: number
+}
+
+interface Result {
+  selected: string | null
+  correct: boolean
+  timedOut: boolean
+  /** เวลาที่เหลือตอนตอบ (วินาที) ค้างไว้ระหว่างโชว์ผล */
+  left: number
+  key?: string
+}
+
+/** หน้าทำการบ้านของนักเรียน ไม่ต้อง login เครื่องจำ token ไว้จึงกลับมาทำต่อได้ */
 export default function HomeworkPlay() {
-  const { joinCode } = useParams()
+  const { joinCode = '' } = useParams()
+  const code = joinCode.toUpperCase()
+  const storageKey = `playlearn_hw_${code}`
   const navigate = useNavigate()
-  const { toast } = useToast()
 
-  const hw = joinCode ? getHomeworkByJoinCode(joinCode) : undefined
-  const bank = hw ? getQuestionBanks().find((b) => b.id === hw.bankId) : undefined
+  const [info, setInfo] = useState<HomeworkInfo | null>(null)
+  const [state, setState] = useState<HomeworkState | null>(null)
+  const [current, setCurrent] = useState<Current | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const token = useRef(localStorage.getItem(storageKey) ?? '')
+  const sending = useRef(false)
+  const timeLeft = useCountdown(current?.remainingMs ?? 0, current)
 
-  const [step, setStep] = useState<'name' | 'play' | 'done'>('name')
-  const [studentName, setStudentName] = useState('')
-  const [currentQ, setCurrentQ] = useState(0)
-  const [results, setResults] = useState<QuestionResult[]>([])
-  const [startTime, setStartTime] = useState<number | null>(null)
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const found = await getHomeworkInfo(code)
+        const saved = token.current
+          ? await startHomework(code, { token: token.current }).catch((problem) => {
+              // การบ้านรู้จักเครื่องนี้ไม่ได้แล้ว และปิดรับแล้ว ก็แค่โชว์หน้าแรก
+              if (problem instanceof ApiError && problem.status < 500) return null
+              throw problem
+            })
+          : null
+        if (!alive) return
+        if (saved) {
+          token.current = saved.token
+          setState(saved.state)
+        }
+        setInfo(found)
+      } catch (problem) {
+        if (alive) setError(errorMessage(problem))
+      }
+    })()
+    return () => { alive = false }
+  }, [code])
 
-  if (!hw || !bank) {
-    return (
-      <Shell title="Join Homework">
-        <div className="panel" style={{ textAlign: 'center', padding: 60, maxWidth: 480, margin: '40px auto' }}>
-          <div style={{ fontSize: 56, marginBottom: 12 }}><Icon name="search" /></div>
-          <h2 className="h2">ไม่พบการบ้าน</h2>
-          <p className="muted">โค้ดเข้าร่วมไม่ถูกต้อง หรือการบ้านถูกลบแล้ว</p>
-          <Button variant="primary" onClick={() => navigate('/')} style={{ marginTop: 16 }}>กลับหน้าแรก</Button>
-        </div>
-      </Shell>
-    )
-  }
-
-  if (bank.questions.length === 0) {
-    return (
-      <Shell title="Join Homework">
-        <div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <h2 className="h2">ชุดคำถามนี้ยังไม่มีคำถาม</h2>
-          <p className="muted">กรุณาแจ้งครูให้เพิ่มคำถามก่อนเริ่มทำการบ้าน</p>
-        </div>
-      </Shell>
-    )
-  }
-
-  const isExpired = Date.now() > hw.dueDate
-
-  const startPlay = () => {
-    if (!studentName.trim()) {
-      toast('กรุณากรอกชื่อของคุณ')
-      return
+  const load = useCallback(async () => {
+    try {
+      const data = await getHomeworkQuestion(code, token.current)
+      setError('')
+      setResult(null)
+      setState(data.state)
+      setCurrent(data.question ? { question: data.question, index: data.state.index, remainingMs: data.remaining_ms!, receivedAt: Date.now() } : null)
+    } catch (problem) {
+      setError(errorMessage(problem))
     }
-    setStartTime(Date.now())
-    setStep('play')
-  }
+  }, [code])
 
-  const answerQuestion = (correct: boolean, selectedAnswerId: string, selectedAnswerText: string) => {
-    const q = bank.questions[currentQ]
-    const next: QuestionResult[] = [...results, {
-      questionId: q.id,
-      questionText: q.text,
-      correct,
-      selectedAnswerId,
-      selectedAnswerText,
-    }]
-    setResults(next)
+  const submit = useCallback(async (selected: string | null) => {
+    if (!current || sending.current) return
+    sending.current = true
+    const left = Math.max(0, Math.ceil((current.remainingMs - (Date.now() - current.receivedAt)) / 1000))
+    try {
+      const data = await answerHomework(code, token.current, current.index, selected)
+      setError('')
+      setState(data.state)
+      setResult({ selected, correct: data.correct, timedOut: data.timed_out, key: data.correct_option_key, left })
+    } catch (problem) {
+      // ข้อนี้ถูกบันทึกไปแล้ว หรือหมดเขต ให้ถามสถานะใหม่จาก server
+      if (problem instanceof ApiError && problem.status === 409) await load()
+      else setError(errorMessage(problem))
+    } finally {
+      sending.current = false
+    }
+  }, [code, current, load])
 
-    const goalReached = hw.goalType === 'correct'
-      ? next.filter((result) => result.correct).length >= hw.goalValue
-      : next.length >= hw.goalValue
-    if (goalReached) {
-      finishPlay(next)
-    } else {
-      setCurrentQ((currentQ + 1) % bank.questions.length)
+  // หมดเวลาแล้วยังไม่ตอบ
+  useEffect(() => {
+    if (!current || result) return
+    const timer = window.setTimeout(() => { void submit(null) }, current.remainingMs + 200)
+    return () => window.clearTimeout(timer)
+  }, [current, result, submit])
+
+  // โชว์ผลของข้อสักครู่แล้วไปข้อถัดไป
+  useEffect(() => {
+    if (!result) return
+    const timer = window.setTimeout(() => {
+      if (state?.done) setCurrent(null)
+      else void load()
+    }, result.key ? 3000 : 1500)
+    return () => window.clearTimeout(timer)
+  }, [result, state, load])
+
+  const begin = async (retake = false) => {
+    if (!token.current && !name.trim()) return setError('กรุณากรอกชื่อของคุณ')
+    setBusy(true)
+    try {
+      const data = await startHomework(code, token.current ? { token: token.current, retake } : { name: name.trim() })
+      token.current = data.token
+      localStorage.setItem(storageKey, data.token)
+      setState(data.state)
+      await load()
+    } catch (problem) {
+      setError(errorMessage(problem))
+    } finally {
+      setBusy(false)
     }
   }
 
-  const finishPlay = (finalResults: QuestionResult[]) => {
-    const correctCount = finalResults.filter((r) => r.correct).length
-    const startedAt = startTime ?? Date.now()
-    const timePlayed = Math.round((Date.now() - startedAt) / 1000)
-    const endedAt = Date.now()
-    const playerId = `guest_${endedAt}`
-    const playerName = studentName.trim()
-    addSubmission(hw!.id, {
-      studentId: playerId,
-      studentName: playerName,
-      startedAt,
-      completedAt: endedAt,
-      correctCount,
-      totalAnswered: finalResults.length,
-      timePlayed,
-      questionResults: finalResults,
-    })
-    addGameHistory({
-      title: hw.title,
-      mode: 'Homework',
-      code: hw.joinCode,
-      playerCount: 1,
-      bankId: hw.bankId,
-      bankTitle: hw.bankTitle,
-      hostName: 'ครู',
-      startedAt: new Date(startedAt).toISOString(),
-      endedAt: new Date(endedAt).toISOString(),
-      durationSeconds: timePlayed,
-      players: [{
-        id: playerId,
-        name: playerName,
-        avatar: '',
-        score: correctCount,
-        correctAnswers: correctCount,
-        totalAnswered: finalResults.length,
-      }],
-      questions: bank.questions.map((question) => ({
-        id: question.id,
-        text: question.text,
-        timeLimit: question.timeLimit,
-        answers: question.answers,
-      })),
-      answerHistory: finalResults.map((result) => ({
-        questionId: result.questionId,
-        questionText: result.questionText,
-        answers: [{
-          playerId,
-          playerName,
-          selectedAnswerId: result.selectedAnswerId,
-          selectedAnswerText: result.selectedAnswerText,
-          correct: result.correct,
-          answeredAt: new Date(endedAt).toISOString(),
-        }],
-      })),
-    })
-    setStep('done')
-  }
+  const frame = (children: React.ReactNode) => (
+    <main className="live-play" style={{ maxWidth: 1100, margin: '0 auto', padding: 20 }}>{children}</main>
+  )
+  const card = (children: React.ReactNode) =>
+    frame(<div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>{children}</div>)
 
-  // ---- Step: enter name ----
-  if (step === 'name') {
-    return (
-      <Shell title="Join Homework">
-        <div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <div style={{ fontSize: 56, marginBottom: 8 }}><Icon name="edit_note" /></div>
-          <h1 className="h1" style={{ marginBottom: 4 }}>{hw.title}</h1>
-          <p className="muted" style={{ marginBottom: 16 }}>{bank.title}</p>
-          {isExpired ? (
-            <div style={{ padding: 16, background: '#ffeaea', borderRadius: 12, color: '#c0392b', fontWeight: 800 }}>
-              <Icon name="alarm" /> การบ้านนี้ครบกำหนดแล้ว
-            </div>
-          ) : (
-            <>
-              <p className="muted" style={{ marginBottom: 16 }}>
-                มี {bank.questions.length} ข้อ · เป้าหมาย {hw.goalValue} {hw.goalType === 'correct' ? 'ข้อที่ตอบถูก' : 'ข้อที่ตอบ'} · ครบกำหนด {new Date(hw.dueDate).toLocaleString()}
-              </p>
-              <input
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder="กรอกชื่อของคุณ"
-                style={{ marginBottom: 12 }}
-              />
-              <Button variant="cyan" block onClick={startPlay}>เริ่มทำการบ้าน</Button>
-            </>
-          )}
-        </div>
-      </Shell>
+  if (!info) {
+    return card(
+      <>
+        <h2 className="h2">{error || 'กำลังโหลด...'}</h2>
+        {error && <Button variant="primary" onClick={() => navigate('/')}>กลับหน้าแรก</Button>}
+      </>,
     )
   }
 
-  // ---- Step: done ----
-  if (step === 'done') {
-    const correct = results.filter((r) => r.correct).length
-    const total = results.length
-    const pct = total > 0 ? Math.round((correct / total) * 100) : 0
-    return (
-      <Shell title="เสร็จสิ้น">
-        <div className="panel" style={{ maxWidth: 480, margin: '40px auto', textAlign: 'center' }}>
-          <div style={{ fontSize: 64, marginBottom: 8 }}><Icon name={pct >= 70 ? 'celebration' : pct >= 50 ? 'thumb_up' : 'fitness_center'} /></div>
-          <h1 className="h1">เสร็จสิ้น!</h1>
-          <div style={{ fontSize: 48, fontWeight: 900, color: 'var(--cyan)', margin: '12px 0' }}>{correct}/{total}</div>
-          <p className="muted">คำตอบถูกต้อง {pct}%</p>
-          <Button variant="primary" onClick={() => navigate('/')} style={{ marginTop: 16 }}>กลับหน้าแรก</Button>
-        </div>
-      </Shell>
-    )
-  }
-
-  // ---- Step: play ----
-  const q = bank.questions[currentQ]
-  return (
-    <Shell title="ทำการบ้าน">
-      <div style={{ maxWidth: 720, margin: '0 auto' }}>
+  if (current && state) {
+    return frame(
+      <>
         <div className="row-between" style={{ marginBottom: 12 }}>
-          <span className="h3" style={{ margin: 0 }}>ข้อ {currentQ + 1} / {bank.questions.length}</span>
-          <span className="h3" style={{ margin: 0, color: 'var(--cyan)' }}>
-            {hw.goalType === 'correct'
-              ? <><Icon name="check_circle" /> {results.filter((result) => result.correct).length}/{hw.goalValue}</>
-              : <><Icon name="edit_note" /> {results.length}/{hw.goalValue}</>}
-          </span>
+          <strong>{state.name} · {info.title}</strong>
         </div>
-        <div className="panel">
-          <h2 className="h2" style={{ marginTop: 0 }}>{q.text}</h2>
-          {q.image && <img className="homework-question-image" src={q.image} alt="ภาพประกอบคำถาม" />}
-          <div className="stack" style={{ gap: 10 }}>
-            {q.answers.map((a) => (
-              <button
-                key={a.id}
-                className="ans-chip"
-                onClick={() => answerQuestion(a.correct, a.id, a.text)}
-                style={{ justifyContent: 'flex-start', cursor: 'pointer' }}
-              >
-                {a.text}
-              </button>
-            ))}
+        {error && (
+          <div className="panel" style={{ textAlign: 'center', marginBottom: 12 }}>
+            <p>{error}</p>
+            <Button variant="light" onClick={() => { void load() }}>ลองใหม่</Button>
           </div>
-        </div>
-      </div>
-    </Shell>
+        )}
+        <QuestionPage
+          question={current.question}
+          timeLeft={result ? result.left : timeLeft}
+          status={<><Icon name="star" /> {state.score}</>}
+          chips={[`ข้อ ${current.index + 1}/${state.total}`]}
+          selected={result?.selected ?? undefined}
+          correct={result?.key}
+          feedback={result && {
+            correct: result.correct,
+            text: result.correct ? 'ถูกต้อง!' : result.timedOut ? 'หมดเวลา' : 'ยังไม่ถูก',
+          }}
+          onAnswer={result ? undefined : (key) => { void submit(key) }}
+        />
+      </>,
+    )
+  }
+
+  if (state?.done) {
+    return card(
+      <>
+        <div style={{ fontSize: 56 }}><Icon name="celebration" /></div>
+        <h1 className="h1">{state.closed && state.index < state.total ? 'หมดเขตแล้ว' : 'ส่งการบ้านแล้ว'}</h1>
+        <p className="muted">{state.name} · {info.title}</p>
+        <div style={{ fontSize: 48, fontWeight: 900, color: 'var(--cyan)' }}>{state.score}/{state.total}</div>
+        <p className="muted">ตอบถูก{state.best > state.score ? ` · คะแนนดีที่สุด ${state.best}/${state.total}` : ''}</p>
+        {error && <p>{error}</p>}
+        {state.can_retake && <Button variant="cyan" block disabled={busy} onClick={() => { void begin(true) }}>ทำอีกครั้ง</Button>}
+      </>,
+    )
+  }
+
+  return card(
+    <>
+      <div style={{ fontSize: 56 }}><Icon name="edit_note" /></div>
+      <h1 className="h1" style={{ overflowWrap: 'anywhere' }}>{info.title}</h1>
+      {info.closed ? (
+        <p className="h3"><Icon name="alarm" /> การบ้านนี้หมดเขตแล้ว</p>
+      ) : (
+        <>
+          <p className="muted">
+            {info.total} ข้อ · จับเวลาทีละข้อ · หมดเขต {new Date(info.due_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}
+          </p>
+          {!state && (
+            <input
+              value={name}
+              maxLength={30}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void begin() }}
+              placeholder="กรอกชื่อของคุณ"
+              style={{ marginBottom: 12 }}
+            />
+          )}
+          {error && <p>{error}</p>}
+          <Button variant="cyan" block disabled={busy} onClick={() => { void begin() }}>
+            {state ? `ทำต่อ (ข้อ ${state.index + 1}/${state.total})` : 'เริ่มทำการบ้าน'}
+          </Button>
+        </>
+      )}
+    </>,
   )
 }
