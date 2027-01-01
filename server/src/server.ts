@@ -776,7 +776,7 @@ io.on("connection", (socket) => {
         return;
       }
 
-      await handleRacingNext(socket, () => finishGame(roomId, roomCode));
+      await handleRacingNext(io, socket, () => finishGame(roomId, roomCode));
     } catch (error) {
       console.error("Racing next error:", error);
 

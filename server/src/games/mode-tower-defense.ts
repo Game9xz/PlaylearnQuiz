@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { revealAnswer } from "./reveal";
+import { finishBoard } from "./finish-board";
 import type { Server, Socket } from "socket.io";
 import { pool } from "../config/database";
 
@@ -26,6 +27,7 @@ import { pool } from "../config/database";
 //   server -> "td-bought"        สถานะหลังซื้อหรืออัปเกรด
 //   client -> "td-wave"          ปล่อยระลอกถัดไป
 //   server -> "td-wave-result"   { wave_number, enemy_power, damage, ... }
+//   server -> "finish-board"     อันดับระหว่างรอ ส่งเฉพาะคนที่เล่นจบแล้ว (finish-board.ts)
 //   server -> "score-updated"    เฉพาะครู (totalScore = คะแนน มี hp ด้วย)
 //   server -> "game-finished"    leaderboard มี waves_survived
 
@@ -296,7 +298,9 @@ export function getTowerState(roomId: string, roomPlayerId: string) {
     const { state } = game;
     const base = () => view(state, game.gameRemainingMs);
 
-    if (isDone(state)) return { event: "td-done", data: base() };
+    if (isDone(state)) {
+      return { event: "td-done", data: base(), sessionId: game.sessionId };
+    }
 
     let question = state.session_question_id
       ? await getQuestion(client, state)
@@ -596,6 +600,21 @@ async function isEveryoneDone(sessionId: string) {
   return result.rows[0].done as boolean;
 }
 
+// ---------- อันดับให้คนที่เล่นจบแล้วดูระหว่างรอ ----------
+const board = finishBoard(async (sessionId) => {
+  const rows = await getTowerStandings(sessionId);
+
+  return rows.map((row) => ({
+    room_player_id: row.room_player_id,
+    player_name: row.player_name,
+    total_score: row.total_score,
+    // คะแนนเท่ากันได้อันดับเดียวกัน
+    rank: rows.findIndex((r) => r.total_score === row.total_score) + 1,
+    done: row.hp <= 0 || row.wave >= TOTAL_WAVES,
+    progress: row.wave,
+  }));
+});
+
 // ---------- Socket ----------
 const isTile = (tile: unknown): tile is number =>
   Number.isInteger(tile) && (tile as number) >= 0 && (tile as number) < MAP_TILES;
@@ -657,6 +676,10 @@ export function registerTowerDefenseHandlers(
     }
 
     socket.emit(result.event, result.data);
+    // รวมตอนต่อกลับหลังเล่นจบ
+    if ("sessionId" in result && result.sessionId) {
+      await board.join(socket, result.sessionId);
+    }
   });
 
   on("td-buy", async (data) => {
@@ -726,6 +749,10 @@ export function registerTowerDefenseHandlers(
 
     if (result.finished && (await isEveryoneDone(result.sessionId))) {
       await finishGame(roomId, roomCode);
+      return;
     }
+
+    if (result.finished) await board.join(socket, result.sessionId);
+    board.schedule(io, roomCode, result.sessionId);
   });
 }
