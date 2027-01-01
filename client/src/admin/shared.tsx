@@ -74,15 +74,17 @@ export function Pager({ page, total, size = PAGE_SIZE, onChange }: { page: numbe
   )
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** closeOnlyByButton: กล่องที่มีฟอร์ม ปิดได้จากกากบาทเท่านั้น กันพลาดแล้วข้อมูลที่พิมพ์หาย */
+export function Dialog({ title, onClose, closeOnlyByButton, children }: { title: string; onClose: () => void; closeOnlyByButton?: boolean; children: ReactNode }) {
   useEffect(() => {
+    if (closeOnlyByButton) return
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, closeOnlyByButton])
 
   return (
-    <div className="admin-backdrop" onClick={onClose}>
+    <div className="admin-backdrop" onClick={closeOnlyByButton ? undefined : onClose}>
       <section className="admin-dialog" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="admin-dialog-head">
           <h2 className="h2">{title}</h2>

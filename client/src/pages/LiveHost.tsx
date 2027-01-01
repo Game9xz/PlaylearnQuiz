@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { Socket } from 'socket.io-client'
+import Swal from 'sweetalert2'
 import { useToast } from '../components/Toast'
 import { AUTH_EXPIRED_EVENT, errorMessage, getToken } from '../api/http'
 import { createSocket } from '../api/socket'
@@ -23,6 +24,9 @@ import BossOutcome from '../live/BossOutcome'
 import type { Boss, BossHit } from '../live/boss'
 import Icon from '../components/Icon'
 
+/** เตือนครูก่อนห้องรอถูกปิดอัตโนมัติ */
+const IDLE_WARNING_MS = 10 * 60_000
+
 interface Current {
   question: LiveQuestion
   durationMs: number
@@ -35,6 +39,8 @@ export default function LiveHost() {
   const { toast } = useToast()
   const socketRef = useRef<Socket | null>(null)
   const [status, setStatus] = useState<RoomInfo['status'] | 'loading'>('loading')
+  // เวลาที่ server จะปิดห้องถ้ายังไม่เริ่มเกม
+  const [closesAt, setClosesAt] = useState<number | null>(null)
   const [players, setPlayers] = useState<RoomPlayer[]>([])
   const [questions, setQuestions] = useState<LiveQuestion[]>([])
   const [current, setCurrent] = useState<Current | null>(null)
@@ -109,7 +115,8 @@ export default function LiveHost() {
       socket.emit('host-join-room', { roomCode: code })
     })
     socket.on('connect_error', (error) => toast(`เชื่อมต่อไม่ได้: ${error.message}`))
-    socket.on('host-room-joined', () => {
+    socket.on('host-room-joined', ({ closesInMs }: { closesInMs: number | null }) => {
+      setClosesAt(closesInMs === null ? null : Date.now() + closesInMs)
       getRoom(code)
         .then(async (room) => {
           if (!active) return
@@ -157,9 +164,9 @@ export default function LiveHost() {
       setBoard(summary.leaderboard)
     })
     socket.on('start-question-error', ({ message }) => toast(message))
-    // admin ปิดห้อง หรือระงับบัญชี
-    socket.on('room-closed', () => {
-      toast('ห้องนี้ถูกปิดโดยผู้ดูแลระบบ')
+    // admin ปิดห้อง ระบบปิดห้องค้าง หรือระงับบัญชี
+    socket.on('room-closed', ({ reason }) => {
+      toast(reason === 'idle' ? 'ห้องถูกปิดอัตโนมัติ เพราะไม่ได้เริ่มเกมภายใน 30 นาที' : 'ห้องนี้ถูกปิดโดยผู้ดูแลระบบ')
       navigate('/dashboard', { replace: true })
     })
     socket.on('account-suspended', () => {
@@ -179,6 +186,28 @@ export default function LiveHost() {
       socket.disconnect()
     }
   }, [code, toast, loadQuestions, loadStandings, navigate])
+
+  // ยังรอเริ่มและเหลือไม่เกิน 10 นาที: เตือนครู (เข้าหน้าช้ากว่านั้นก็เตือนทันทีตามเวลาที่เหลือจริง)
+  useEffect(() => {
+    if (status !== 'waiting' || closesAt === null) return
+    let shown = false
+    const timeout = window.setTimeout(() => {
+      const minutes = Math.ceil((closesAt - Date.now()) / 60_000)
+      if (minutes <= 0) return
+      shown = true
+      void Swal.fire({
+        icon: 'warning',
+        title: `ห้องกำลังจะปิดในอีก ${minutes} นาที`,
+        text: 'ถ้ายังไม่กดเริ่มเกม ห้องจะถูกปิดอัตโนมัติ',
+        confirmButtonText: 'เข้าใจแล้ว',
+      }).then(() => { shown = false })
+    }, Math.max(0, closesAt - Date.now() - IDLE_WARNING_MS))
+    return () => {
+      window.clearTimeout(timeout)
+      // เริ่มเกมหรือออกจากหน้าแล้ว ไม่ต้องค้างคำเตือนไว้
+      if (shown) Swal.close()
+    }
+  }, [status, closesAt])
 
   // กันค้าง เช่น แท็บถูกซ่อนจนท่าตายไม่เดิน
   useEffect(() => {

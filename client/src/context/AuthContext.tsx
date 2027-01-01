@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, AUTH_EXPIRED_EVENT, getToken, setToken } from '../api/http'
-import { clearServerBanks, refreshServerBanks, usesServerBanks } from '../utils/questionBanks'
+import { clearServerBanks, refreshServerBanks, renameLocalAuthor, usesServerBanks } from '../utils/questionBanks'
 import type { Role, User } from '../types'
 
 interface AuthResponse {
@@ -13,8 +13,12 @@ interface AuthContextValue {
   /** บัญชีบน server (ครู นักเรียน และ admin) คืนค่า true ถ้าเป็น super admin */
   login: (email: string, password: string) => Promise<boolean>
   register: (data: { username: string; email: string; password: string; role: Role; dateOfBirth: string; school?: string; studentId?: string }) => Promise<void>
-  updateUser: (updates: Partial<Pick<User, 'name' | 'email' | 'role' | 'pin'>>) => boolean
-  deleteAccount: () => void
+  /** สลับ layout เก็บในเครื่อง */
+  switchRole: (role: Role) => void
+  updateProfile: (updates: { username?: string; email?: string; currentPassword?: string }) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+  /** ลบบัญชีบน server ถาวร */
+  deleteAccount: (password: string) => Promise<void>
   logout: () => void
 }
 
@@ -125,36 +129,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(u)
   }
 
-  const updateUser: AuthContextValue['updateUser'] = (updates) => {
-    if (!user) return false
-    const users = loadUsers()
-    const normalizedName = updates.name?.trim()
-    const normalizedEmail = updates.email?.trim().toLowerCase()
-    if (normalizedName && users.some((savedUser) =>
-      savedUser.id !== user.id && savedUser.name.trim().toLowerCase() === normalizedName.toLowerCase(),
-    )) return false
-    if (normalizedEmail && users.some((savedUser) =>
-      savedUser.id !== user.id && savedUser.email?.trim().toLowerCase() === normalizedEmail,
-    )) return false
-
-    const updated = {
-      ...user,
-      ...updates,
-      ...(normalizedName ? { name: normalizedName } : {}),
-      ...(normalizedEmail ? { email: normalizedEmail } : {}),
-    }
-    const existingUserIndex = users.findIndex((savedUser) => savedUser.id === user.id)
-    if (existingUserIndex >= 0) users[existingUserIndex] = updated
-    else users.push(updated)
-    saveUsers(users)
+  const saveAccount = (updated: User) => {
+    saveUsers([...loadUsers().filter((saved) => saved.id !== updated.id), updated])
     persist(updated)
-    return true
   }
 
-  const deleteAccount: AuthContextValue['deleteAccount'] = () => {
+  const switchRole: AuthContextValue['switchRole'] = (role) => {
+    if (user) saveAccount({ ...user, role })
+  }
+
+  const updateProfile: AuthContextValue['updateProfile'] = async ({ username, email, currentPassword }) => {
     if (!user) return
-    saveUsers(loadUsers().filter((savedUser) => savedUser.id !== user.id))
-    persist(null)
+    const data = await api<Pick<AuthResponse, 'user'>>('/api/auth/me', {
+      method: 'PATCH',
+      body: { username, email, current_password: currentPassword },
+    })
+    renameLocalAuthor(user.name, data.user.username)
+    saveAccount({ ...user, name: data.user.username, email: data.user.email })
+  }
+
+  const changePassword: AuthContextValue['changePassword'] = async (currentPassword, newPassword) => {
+    await api('/api/auth/password', { method: 'PUT', body: { current_password: currentPassword, new_password: newPassword } })
+  }
+
+  const deleteAccount: AuthContextValue['deleteAccount'] = async (password) => {
+    if (!user) return
+    await api('/api/auth/me', { method: 'DELETE', body: { password } })
+    saveUsers(loadUsers().filter((saved) => saved.id !== user.id))
+    logout()
   }
 
   const logout = () => {
@@ -164,7 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, register, updateUser, deleteAccount, logout }}>
+    <AuthContext.Provider value={{ user, login, register, switchRole, updateProfile, changePassword, deleteAccount, logout }}>
       {children}
     </AuthContext.Provider>
   )
