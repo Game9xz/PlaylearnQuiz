@@ -73,6 +73,24 @@ export interface ListParams {
 const query = (params: object) =>
   new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString()
 
+export interface AdminAccount {
+  user_id: string
+  username: string
+  email: string
+  is_active: boolean
+  created_at: string
+  /** แอดมินหลักจาก .env ของ server ปลดไม่ได้ */
+  is_primary: boolean
+}
+
+export const listAdmins = () => api<{ admins: AdminAccount[]; can_manage: boolean }>('/api/admin/admins')
+
+export const createAdmin = (body: { username: string; email: string; password: string; current_password: string }) =>
+  api('/api/admin/admins', { method: 'POST', body })
+
+export const removeAdmin = (id: string, current_password: string) =>
+  api(`/api/admin/admins/${id}`, { method: 'DELETE', body: { current_password } })
+
 export const getStats = () => api<Stats>('/api/admin/stats')
 
 export const listTeachers = (params: ListParams) =>

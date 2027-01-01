@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import Button from '../components/Button'
+import { errorMessage } from '../api/http'
 import { useToast } from '../components/Toast'
 import { useAuth } from '../context/AuthContext'
 import Icon from '../components/Icon'
@@ -18,11 +19,11 @@ const ACTIONS = {
     sideTitle: 'A better fit for you',
     sideText: 'Your dashboard and tools will match your selected role.',
   },
-  'request-password-reset': {
-    title: 'Request Password Reset',
+  'change-password': {
+    title: 'Change Password',
     icon: 'lock_open',
     sideTitle: 'Keep your account safe',
-    sideText: 'Update your PIN securely while you are signed in.',
+    sideText: 'Use a password you do not use anywhere else.',
   },
   'change-email': {
     title: 'Change Email',
@@ -34,7 +35,7 @@ const ACTIONS = {
     title: 'Permanently Delete Account',
     icon: 'warning',
     sideTitle: 'Are you sure?',
-    sideText: 'This removes your account from this device.',
+    sideText: 'This permanently removes your account.',
   },
 } as const
 
@@ -43,15 +44,15 @@ type ActionId = keyof typeof ACTIONS
 export default function EditInfoAction() {
   const { action } = useParams<{ action: string }>()
   const navigate = useNavigate()
-  const { user, updateUser, deleteAccount } = useAuth()
+  const { user, switchRole, updateProfile, changePassword, deleteAccount } = useAuth()
   const { toast } = useToast()
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
-  const [currentPin, setCurrentPin] = useState('')
-  const [newPin, setNewPin] = useState('')
-  const [confirmPin, setConfirmPin] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [confirmName, setConfirmName] = useState('')
-  const [deletePin, setDeletePin] = useState('')
+  const [busy, setBusy] = useState(false)
 
   if (!user) return <Navigate to="/" replace />
   if (!action || !Object.prototype.hasOwnProperty.call(ACTIONS, action)) {
@@ -61,73 +62,63 @@ export default function EditInfoAction() {
   const actionId = action as ActionId
   const page = ACTIONS[actionId]
 
-  const saveChanges = (event: FormEvent<HTMLFormElement>, updates: Parameters<typeof updateUser>[0]) => {
+  const submit = async (event: FormEvent<HTMLFormElement>, task: () => Promise<void>, done: string, to = '/settings') => {
     event.preventDefault()
-    if (!updateUser(updates)) {
-      toast('ชื่อนี้หรืออีเมลนี้ถูกใช้แล้ว')
-      return
+    setBusy(true)
+    try {
+      await task()
+      toast(done)
+      navigate(to, { replace: true })
+    } catch (error) {
+      toast(errorMessage(error))
+      setBusy(false)
     }
-    toast('บันทึกข้อมูลเรียบร้อย')
-    navigate('/settings')
   }
 
-  const submitNewName = (event: FormEvent<HTMLFormElement>) => {
-    const nextName = name.trim()
-    if (!nextName) {
+  const submitNewName = (event: FormEvent<HTMLFormElement>) =>
+    submit(event, () => updateProfile({ username: name.trim() }), 'บันทึกชื่อแล้ว')
+
+  const submitNewEmail = (event: FormEvent<HTMLFormElement>) =>
+    submit(event, () => updateProfile({ email: email.trim(), currentPassword }), 'บันทึกอีเมลแล้ว')
+
+  const submitNewPassword = (event: FormEvent<HTMLFormElement>) => {
+    if (newPassword !== confirmPassword) {
       event.preventDefault()
-      toast('กรุณากรอกชื่อ')
+      toast('รหัสผ่านใหม่ไม่ตรงกัน')
       return
     }
-    saveChanges(event, { name: nextName })
+    void submit(event, () => changePassword(currentPassword, newPassword), 'เปลี่ยนรหัสผ่านแล้ว')
   }
 
-  const submitNewEmail = (event: FormEvent<HTMLFormElement>) => {
-    const normalizedEmail = email.trim().toLowerCase()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+  const submitDeleteAccount = (event: FormEvent<HTMLFormElement>) => {
+    if (confirmName.trim() !== user.name) {
       event.preventDefault()
-      toast('กรุณากรอกอีเมลให้ถูกต้อง')
+      toast('ชื่อบัญชีไม่ตรง')
       return
     }
-    saveChanges(event, { email: normalizedEmail })
-  }
-
-  const submitNewPin = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (currentPin !== user.pin) {
-      toast('PIN ปัจจุบันไม่ถูกต้อง')
-      return
-    }
-    if (newPin.length !== 4) {
-      toast('PIN ใหม่ต้องมี 4 หลัก')
-      return
-    }
-    if (newPin !== confirmPin) {
-      toast('PIN ใหม่ไม่ตรงกัน')
-      return
-    }
-    saveChanges(event, { pin: newPin })
+    void submit(event, () => deleteAccount(currentPassword), 'ลบบัญชีแล้ว', '/')
   }
 
   const switchLayout = () => {
     const role = user.role === 'teacher' ? 'student' : 'teacher'
-    if (!updateUser({ role })) {
-      toast('ไม่สามารถเปลี่ยน Layout ได้')
-      return
-    }
+    switchRole(role)
     toast(`เปลี่ยนเป็น ${role === 'teacher' ? 'Teacher' : 'Student'} Layout แล้ว`)
     navigate('/dashboard', { replace: true })
   }
 
-  const submitDeleteAccount = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (confirmName.trim() !== user.name || deletePin !== user.pin) {
-      toast('ชื่อบัญชีหรือ PIN ไม่ถูกต้อง')
-      return
-    }
-    deleteAccount()
-    toast('ลบบัญชีออกจากอุปกรณ์แล้ว')
-    navigate('/', { replace: true })
-  }
+  const currentPasswordField = (
+    <>
+      <label htmlFor="current-password">Current password</label>
+      <input
+        id="current-password"
+        type="password"
+        autoComplete="current-password"
+        required
+        value={currentPassword}
+        onChange={(event) => setCurrentPassword(event.target.value)}
+      />
+    </>
+  )
 
   return (
     <main className="account-action-page">
@@ -147,13 +138,14 @@ export default function EditInfoAction() {
               <input
                 id="account-name"
                 autoComplete="username"
-                maxLength={32}
+                minLength={3}
+                maxLength={50}
                 required
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Username"
               />
-              <Button type="submit" variant="cyan">Save Name</Button>
+              <Button type="submit" variant="cyan" disabled={busy}>Save Name</Button>
             </form>
           )}
           {actionId === 'change-email' && (
@@ -168,8 +160,9 @@ export default function EditInfoAction() {
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="name@example.com"
               />
-              <p className="account-action-note">อีเมลจะเปลี่ยนในบัญชีนี้ทันที ระบบยังไม่ได้ส่งอีเมลยืนยัน</p>
-              <Button type="submit" variant="cyan">Save Email</Button>
+              {currentPasswordField}
+              <p className="account-action-note">ใช้อีเมลใหม่เข้าสู่ระบบได้ทันที ระบบยังไม่ได้ส่งอีเมลยืนยัน</p>
+              <Button type="submit" variant="cyan" disabled={busy}>Save Email</Button>
             </form>
           )}
           {actionId === 'switch-layout' && (
@@ -180,56 +173,36 @@ export default function EditInfoAction() {
               </Button>
             </div>
           )}
-          {actionId === 'request-password-reset' && (
-            <>
-              <p className="account-action-description">
-                บัญชีนี้เก็บอยู่ในอุปกรณ์และยังไม่มีบริการส่งอีเมลรีเซ็ต หากจำ PIN ปัจจุบันได้ สามารถตั้ง PIN ใหม่ได้ที่นี่
-              </p>
-              <form className="account-action-form" onSubmit={submitNewPin}>
-                <label htmlFor="current-pin">Current PIN</label>
-                <input
-                  id="current-pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="current-password"
-                  maxLength={4}
-                  required
-                  value={currentPin}
-                  onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="••••"
-                />
-                <label htmlFor="new-pin">New PIN (4 digits)</label>
-                <input
-                  id="new-pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="new-password"
-                  maxLength={4}
-                  required
-                  value={newPin}
-                  onChange={(event) => setNewPin(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="••••"
-                />
-                <label htmlFor="confirm-pin">Confirm new PIN</label>
-                <input
-                  id="confirm-pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="new-password"
-                  maxLength={4}
-                  required
-                  value={confirmPin}
-                  onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="••••"
-                />
-                <Button type="submit" variant="cyan">Update PIN</Button>
-              </form>
-            </>
+          {actionId === 'change-password' && (
+            <form className="account-action-form" onSubmit={submitNewPassword}>
+              {currentPasswordField}
+              <label htmlFor="new-password">New password (อย่างน้อย 8 ตัว)</label>
+              <input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+              <label htmlFor="confirm-password">Confirm new password</label>
+              <input
+                id="confirm-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+              <Button type="submit" variant="cyan" disabled={busy}>Update Password</Button>
+            </form>
           )}
           {actionId === 'delete-account' && (
             <>
               <p className="account-action-description account-action-warning">
-                การลบบัญชีจะลบข้อมูลเข้าสู่ระบบของบัญชีนี้ออกจากอุปกรณ์ ประวัติเกมและการบ้านที่แชร์ไว้จะยังคงอยู่
+                ลบบัญชีถาวร ชุดคำถาม ห้องเกม ประวัติเกม และการบ้านของบัญชีนี้จะหายทั้งหมด กู้คืนไม่ได้
               </p>
               <form className="account-action-form" onSubmit={submitDeleteAccount}>
                 <label htmlFor="confirm-account-name">Type your username to confirm</label>
@@ -240,19 +213,8 @@ export default function EditInfoAction() {
                   onChange={(event) => setConfirmName(event.target.value)}
                   placeholder={user.name}
                 />
-                <label htmlFor="delete-account-pin">Enter your PIN</label>
-                <input
-                  id="delete-account-pin"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="current-password"
-                  maxLength={4}
-                  required
-                  value={deletePin}
-                  onChange={(event) => setDeletePin(event.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="••••"
-                />
-                <Button type="submit" variant="danger">Permanently Delete Account</Button>
+                {currentPasswordField}
+                <Button type="submit" variant="danger" disabled={busy}>Permanently Delete Account</Button>
               </form>
             </>
           )}

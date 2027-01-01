@@ -1,15 +1,18 @@
 .admin { --admin-series: #2a78d6; }
 
 .admin-logo { cursor: default; margin-bottom: 8px; }
-.admin-role { margin-bottom: 18px; text-align: center; font-weight: 800; opacity: 0.8; }
+/* ป้ายชื่อแบบเดียวกับปุ่มโปรไฟล์บนแถบบนของครู แต่ไม่มีรูป */
+.admin-name { width: max-content; max-width: calc(100% - 32px); margin: 0 auto 18px; padding: 6px 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; background: #ede9ff; color: #46178f; font-weight: 900; }
 .admin-logout { width: 100%; }
 .sidebar .admin-logout-mobile { display: none; }
 
 .admin-main { width: 100%; max-width: 1100px; margin: 0 auto; padding: 24px; }
 
 @media (max-width: 860px) {
-  .admin-role { display: none; }
+  .admin-name { display: none; }
   .sidebar .admin-logout-mobile { display: flex; }
+  /* เมนูผู้ดูแลมี 6 ปุ่ม แบ่งความกว้างเท่าๆ กันไม่ให้ปุ่มออกจากระบบหลุดจอ */
+  .admin-name ~ .sidebar-nav .sidebar-item { flex: 1 1 0; min-width: 0; }
   .admin-main { padding: 16px 14px calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
 
@@ -60,6 +63,7 @@
 .admin-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .admin-dialog-head h2 { margin: 0; }
 .admin-dialog-head button { font-size: 20px; }
+.admin-form label { display: block; margin-top: 12px; }
 .admin-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 
 .admin-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; }

@@ -166,3 +166,10 @@ export function deleteQuestionBank(id: string): void {
   const deleted = readDeletedIds()
   if (!deleted.includes(id)) writeDeletedIds([...deleted, id])
 }
+
+/** เปลี่ยนชื่อผู้ใช้: ชุดคำถามที่เก็บในเครื่องผูกกับชื่อ ต้องเปลี่ยนตามไม่งั้นหาย */
+export function renameLocalAuthor(from: string, to: string): void {
+  const banks = readSavedBanks()
+  if (!banks.some((bank) => bank.author === from)) return
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(banks.map((bank) => (bank.author === from ? { ...bank, author: to } : bank))))
+}

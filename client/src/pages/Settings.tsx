@@ -75,7 +75,7 @@ export default function Settings() {
                   <Link to="/settings/edit-info/switch-layout">
                     Switch to {user.role === 'teacher' ? 'Student' : 'Teacher'} Layout
                   </Link>
-                  <Link to="/settings/edit-info/request-password-reset">Request Password Reset</Link>
+                  <Link to="/settings/edit-info/change-password">Change Password</Link>
                   <Link to="/settings/edit-info/change-email">Change Email</Link>
                   <Link className="settings-edit-delete" to="/settings/edit-info/delete-account">
                     Permanently Delete Account
