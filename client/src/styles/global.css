@@ -5688,3 +5688,60 @@ div.hs-player { cursor: default; }
 .settings-who strong { display: block; margin-bottom: 4px; font-size: 24px; overflow-wrap: anywhere; }
 .settings-logout { display: none; margin-top: 16px; }
 @media (max-width: 860px) { .settings-logout { display: block; } }
+
+/* ===== หน้า login ===== */
+.login-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 30px 16px;
+  background: url('/clover-light.svg') repeat, linear-gradient(160deg, #2a0f5e, #52209c);
+  background-size: 200px 200px, auto;
+  animation: login-clover-fall 36s linear infinite;
+}
+@keyframes login-clover-fall { from { background-position: 0 0, 0 0; } to { background-position: 0 200px, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .login-page { animation: none; } }
+.login-card { width: min(400px, 100%); padding: 30px 28px; border-radius: 22px; background: #fff; color: #1b2a5a; box-shadow: 0 10px 0 #0003; }
+.login-head { text-align: center; }
+.login-head h1 { margin: 18px 0 0; font-size: 28px; }
+.login-head p { margin: 6px 0 0; color: #6b7394; font-size: 14px; }
+.login-logo { display: inline-block; padding: 8px 20px 6px; border-bottom: 5px solid var(--cyan-deep); border-radius: 12px; background: var(--cyan); color: #fff; font-size: 24px; font-weight: 900; }
+.login-card label { display: block; margin: 14px 0 6px; font-size: 15px; font-weight: 800; }
+.login-card input { width: 100%; padding: 14px 16px; border: 2px solid #cdd3ea; border-radius: 12px; font-size: 16px; }
+.login-card input:focus { border-color: #00b8c2; outline: 3px solid #00cfd233; }
+.login-password { position: relative; }
+.login-password input { padding-right: 64px; }
+.login-password button { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); padding: 6px 8px; border: 0; background: none; color: #46178f; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.login-submit { width: 100%; margin-top: 22px; padding: 15px; border: 0; border-bottom: 5px solid #078e9a; border-radius: 14px; background: #00c2c8; color: #fff; font: inherit; font-size: 18px; font-weight: 900; cursor: pointer; }
+.login-submit:active { transform: translateY(3px); border-bottom-width: 2px; }
+.login-submit:disabled { opacity: 0.6; cursor: default; }
+.login-links { margin: 18px 0 0; text-align: center; font-size: 15px; }
+.login-links a { color: #46178f; font-weight: 900; }
+.login-back { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 12px; color: #6b7394; font-size: 15px; font-weight: 700; }
+
+/* ===== หน้าสมัครสมาชิก (ใช้กล่องเดียวกับหน้า login) ===== */
+button.login-back { width: 100%; border: 0; background: none; font-family: inherit; cursor: pointer; }
+.role-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.role-side { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 10px; border: 0; border-bottom: 5px solid #0003; border-radius: 16px; color: #fff; font: inherit; text-align: center; cursor: pointer; }
+.role-side:hover { filter: brightness(1.1); }
+.role-side.teacher { background: linear-gradient(165deg, #6c34c6, #46178f); }
+.role-side.student { background: linear-gradient(165deg, #00b8c2, #078e9a); }
+.role-side img { width: 84px; height: 84px; object-fit: contain; }
+.role-side b { font-size: 17px; }
+.role-side span { font-size: 12px; line-height: 1.6; }
+.signup-role { display: inline-block; margin-top: 10px; padding: 5px 14px; border-radius: 999px; background: #ede9ff; color: #46178f; font-size: 13px; font-weight: 900; }
+.signup-steps { display: flex; gap: 6px; margin: 18px 0 4px; }
+.signup-steps i { flex: 1; height: 7px; border-radius: 99px; background: #e4e0f5; }
+.signup-steps i.done { background: #00c2c8; }
+.signup-date { display: grid; grid-template-columns: 1fr 1.5fr 1.2fr; gap: 8px; }
+.login-card select { width: 100%; padding: 13px 8px; border: 2px solid #cdd3ea; border-radius: 12px; font-size: 16px; }
+.login-card label small { color: #6b7394; font-weight: 400; }
+.signup-help { margin: 8px 0 0; color: #6b7394; font-size: 13px; }
+
+/* ===== หน้าแรก: พื้นม่วงสีเดียวกับหน้า login (ไม่มีดอกไม้ลอย) ===== */
+.blooket-landing.home-page { background: radial-gradient(circle at 85% 18%, #ffffff14 0 110px, transparent 111px), radial-gradient(circle at 10% 85%, #ffffff10 0 150px, transparent 151px), linear-gradient(160deg, #2a0f5e, #52209c); }
+.home-page .landing-main { background: none; }
+.home-page .hero-content h1, .home-page .hero-description, .home-page .hero-footer { color: #fff; }
+.home-page .hero-kicker { letter-spacing: 0; font-size: 14px; }
+.home-page .hero-content h1 { line-height: 1.35; }

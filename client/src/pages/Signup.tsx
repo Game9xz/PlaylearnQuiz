@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import Button from '../components/Button'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import { errorMessage } from '../api/http'
@@ -31,11 +30,8 @@ export default function Signup() {
   const [school, setSchool] = useState('')
   const [studentId, setStudentId] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
-
-  const accent = isTeacher
-    ? { bg: 'linear-gradient(135deg,#b294ff 0%,#8e63ff 100%)', btn: 'var(--teacher)', soft: '#efe9ff' }
-    : { bg: 'linear-gradient(135deg,#ffb199 0%,#ff7a45 100%)', btn: 'var(--student)', soft: '#fff0e8' }
 
   const currentYear = new Date().getFullYear()
   const years = Array.from({ length: currentYear - 1899 }, (_, index) => currentYear - index)
@@ -113,169 +109,86 @@ export default function Signup() {
   }
 
   return (
-    <div className="blooket-landing">
-      <nav className="blooket-nav">
-        <div className="blooket-logo" onClick={() => navigate('/')}>PlayLearn</div>
-      </nav>
-      <div
-        style={{
-          flex: 1,
-          padding: '40px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
+    <main className="login-page">
+      <form
+        className="login-card"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (step < 3) continueToNextStep()
+          else if (!busy) void submit()
         }}
       >
-        <div
-          className="signup-card"
-          style={{ overflow: 'hidden', padding: 0, maxWidth: 480 }}
-        >
-          {/* Header band */}
-          <div
-            style={{
-              background: accent.bg,
-              padding: '32px 28px 26px',
-              borderBottom: '3px solid var(--line)',
-              textAlign: 'center',
-              color: '#fff',
-            }}
-          >
-            <div style={{ fontSize: 64, marginBottom: 8 }}><Icon name={isTeacher ? 'co_present' : 'school'} /></div>
-            <h1 className="h1" style={{ color: '#fff', margin: 0, fontSize: 28 }}>
-              สมัครสมาชิก {isTeacher ? 'คุณครู/อาจารย์' : 'นักเรียน/นิสิต'}
-            </h1>
-            <p style={{ color: 'rgba(255,255,255,0.92)', margin: '8px 0 0', fontSize: 14, fontWeight: 700 }}>
-              {isTeacher
-                ? 'สร้างชุดคำถาม จัดการห้องเรียน และเปิดเกมสด'
-                : 'เข้าห้องด้วยรหัส แล้วเลือกตัวละครของคุณ'}
-            </p>
-          </div>
-
-          {/* Form body */}
-          <div className="stack" style={{ padding: 24 }}>
-            <div className="signup-step-progress">
-              <span>ขั้นตอน {step} จาก 3</span>
-              <strong>{['วันเดือนปีเกิด', 'อีเมล', 'ชื่อผู้ใช้'][step - 1]}</strong>
-            </div>
-
-            {step === 1 ? (
-              <div>
-                <label className="h3">วันเดือนปีเกิด</label>
-                <div className="signup-date-grid">
-                  <select
-                    aria-label="วันเกิด"
-                    value={birthDate.day}
-                    onChange={(e) => updateBirthDate('day', e.target.value)}
-                  >
-                    <option value="">วัน</option>
-                    {Array.from({ length: daysInMonth }, (_, index) => index + 1).map((day) => (
-                      <option key={day} value={day}>{day}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="เดือนเกิด"
-                    value={birthDate.month}
-                    onChange={(e) => updateBirthDate('month', e.target.value)}
-                  >
-                    <option value="">เดือน</option>
-                    {MONTHS.map((month, index) => (
-                      <option key={month} value={index + 1}>{month}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="ปีเกิด ค.ศ."
-                    value={birthDate.year}
-                    onChange={(e) => updateBirthDate('year', e.target.value)}
-                  >
-                    <option value="">ปี ค.ศ.</option>
-                    {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                  </select>
-                </div>
-                <p className="signup-step-help">เลือกปี ค.ศ. (คริสต์ศักราช) และต้องไม่เป็นวันที่ในอนาคต</p>
-              </div>
-            ) : step === 2 ? (
-              <div>
-                <label className="h3" htmlFor="signup-email">อีเมล / Gmail</label>
-                <input
-                  id="signup-email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@gmail.com"
-                />
-              </div>
-            ) : (
-              <>
-                <div>
-                  <label className="h3" htmlFor="signup-username">ชื่อผู้ใช้ (Username)</label>
-                  <input
-                    id="signup-username"
-                    autoComplete="username"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={isTeacher ? 'เช่น kru.somsak' : 'เช่น student123'}
-                  />
-                </div>
-
-                {isTeacher ? (
-                  <div>
-                    <label className="h3">โรงเรียน/มหาลัย (ไม่จำเป็น)</label>
-                    <input
-                      value={school}
-                      onChange={(e) => setSchool(e.target.value)}
-                      placeholder="เช่น โรงเรียนหรือมหาวิทยาลัย"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="h3">รหัสนักเรียน/นิสิต (ไม่จำเป็น)</label>
-                    <input
-                      value={studentId}
-                      onChange={(e) => setStudentId(e.target.value)}
-                      placeholder="รหัส 5-10 หลัก"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="h3" htmlFor="signup-password">รหัสผ่าน (อย่างน้อย 8 ตัว)</label>
-                  <input
-                    id="signup-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                  />
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div style={{ padding: '0 24px 24px' }}>
-            <Button
-              variant="primary"
-              size="lg"
-              block
-              onClick={step < 3 ? continueToNextStep : () => { void submit() }}
-              disabled={busy}
-              style={{ background: accent.btn }}
-            >
-              {step < 3 ? <>ต่อไป <Icon name="arrow_forward" /></> : <><Icon name="check_circle" /> ยืนยันสมัคร</>}
-            </Button>
-            <Button
-              variant="light"
-              block
-              className="mt"
-              onClick={() => (step === 1 ? navigate('/role-select') : setStep(step - 1))}
-            >
-              <Icon name="arrow_back" /> {step === 1 ? 'ย้อนกลับเลือกบทบาท' : 'ย้อนกลับ'}
-            </Button>
-          </div>
+        <div className="login-head">
+          <Link to="/" className="login-logo">PlayLearn</Link>
+          <h1>สมัครสมาชิก</h1>
+          <p>ขั้นตอน {step} จาก 3</p>
+          <span className="signup-role">{isTeacher ? 'คุณครู' : 'นักเรียน'}</span>
         </div>
-      </div>
-    </div>
+        <div className="signup-steps" aria-hidden="true">
+          {[1, 2, 3].map((n) => <i key={n} className={n <= step ? 'done' : ''} />)}
+        </div>
+
+        {step === 1 ? (
+          <>
+            <label>วันเดือนปีเกิด</label>
+            <div className="signup-date">
+              <select aria-label="วันเกิด" value={birthDate.day} onChange={(e) => updateBirthDate('day', e.target.value)}>
+                <option value="">วัน</option>
+                {Array.from({ length: daysInMonth }, (_, index) => index + 1).map((day) => (
+                  <option key={day} value={day}>{day}</option>
+                ))}
+              </select>
+              <select aria-label="เดือนเกิด" value={birthDate.month} onChange={(e) => updateBirthDate('month', e.target.value)}>
+                <option value="">เดือน</option>
+                {MONTHS.map((month, index) => (
+                  <option key={month} value={index + 1}>{month}</option>
+                ))}
+              </select>
+              <select aria-label="ปีเกิด ค.ศ." value={birthDate.year} onChange={(e) => updateBirthDate('year', e.target.value)}>
+                <option value="">ปี ค.ศ.</option>
+                {years.map((year) => <option key={year} value={year}>{year}</option>)}
+              </select>
+            </div>
+            <p className="signup-help">เลือกปี ค.ศ. และต้องไม่เป็นวันที่ในอนาคต</p>
+          </>
+        ) : step === 2 ? (
+          <>
+            <label htmlFor="signup-email">อีเมล</label>
+            <input id="signup-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" />
+          </>
+        ) : (
+          <>
+            <label htmlFor="signup-username">ชื่อผู้ใช้</label>
+            <input id="signup-username" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} placeholder={isTeacher ? 'เช่น kru.somsak' : 'เช่น student123'} />
+
+            <label htmlFor="signup-extra">{isTeacher ? 'โรงเรียน / มหาลัย' : 'รหัสนักเรียน'} <small>(ไม่จำเป็น)</small></label>
+            {isTeacher ? (
+              <input id="signup-extra" value={school} onChange={(e) => setSchool(e.target.value)} placeholder="เช่น โรงเรียนหรือมหาวิทยาลัย" />
+            ) : (
+              <input id="signup-extra" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="รหัส 5-10 หลัก" />
+            )}
+
+            <label htmlFor="signup-password">รหัสผ่าน <small>(อย่างน้อย 8 ตัว)</small></label>
+            <div className="login-password">
+              <input id="signup-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+              <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
+                {showPassword ? 'ซ่อน' : 'แสดง'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* key ต่างกันต่อขั้น กันกดรัวแล้วส่งฟอร์มขั้นถัดไปด้วยปุ่มเดิม */}
+        <button key={step} type="submit" className="login-submit" disabled={busy}>
+          {step < 3 ? <>ต่อไป <Icon name="arrow_forward" /></> : 'ยืนยันสมัคร'}
+        </button>
+
+        <p className="login-links">มีบัญชีอยู่แล้ว? <Link to="/login">เข้าสู่ระบบ</Link></p>
+        <button type="button" className="login-back" onClick={() => (step === 1 ? navigate('/role-select') : setStep(step - 1))}>
+          <Icon name="arrow_back" /> {step === 1 ? 'เลือกบทบาทใหม่' : 'ย้อนกลับ'}
+        </button>
+      </form>
+    </main>
   )
 }

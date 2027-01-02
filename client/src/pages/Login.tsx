@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import Button from '../components/Button'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/Toast'
 import { errorMessage } from '../api/http'
@@ -13,6 +12,7 @@ export default function Login() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
@@ -32,39 +32,30 @@ export default function Login() {
   }
 
   return (
-    <div className="blooket-landing">
-      <nav className="blooket-nav">
-        <div className="blooket-logo" onClick={() => navigate('/')}>PlayLearn</div>
-      </nav>
-      <div style={{ flex: 1, padding: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div className="signup-card">
-          <div className="pill" style={{ marginBottom: 10 }}><Icon name="lock_open" /> เข้าสู่ระบบ</div>
-          <h1 className="h1">ยินดีต้อนรับกลับมา</h1>
-          <p className="muted" style={{ marginBottom: 18 }}>คุณครูและนักเรียนใช้อีเมลและรหัสผ่าน</p>
-
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-            <div>
-              <label className="h3">อีเมล</label>
-              <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" />
-            </div>
-            <div>
-              <label className="h3">รหัสผ่าน</label>
-              <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
-            </div>
-            <button type="submit" hidden />
-          </form>
-
-          <Button variant="cyan" size="lg" block className="mt" onClick={() => { void submit() }} disabled={busy}>
-            เข้าสู่ระบบ
-          </Button>
-          <Button variant="light" block className="mt" onClick={() => navigate('/role-select')}>
-            ยังไม่มีบัญชี? สมัครเลย
-          </Button>
-          <Button variant="light" block onClick={() => navigate('/')}>
-            <Icon name="arrow_back" /> กลับหน้าแรก
-          </Button>
+    <main className="login-page">
+      <form className="login-card" noValidate onSubmit={(e) => { e.preventDefault(); void submit() }}>
+        <div className="login-head">
+          <Link to="/" className="login-logo">PlayLearn</Link>
+          <h1>เข้าสู่ระบบ</h1>
+          <p>คุณครูและนักเรียนใช้อีเมลและรหัสผ่าน</p>
         </div>
-      </div>
-    </div>
+
+        <label htmlFor="login-email">อีเมล</label>
+        <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@gmail.com" />
+
+        <label htmlFor="login-password">รหัสผ่าน</label>
+        <div className="login-password">
+          <input id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+          <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>
+            {showPassword ? 'ซ่อน' : 'แสดง'}
+          </button>
+        </div>
+
+        <button type="submit" className="login-submit" disabled={busy}>เข้าสู่ระบบ</button>
+
+        <p className="login-links">ยังไม่มีบัญชี? <Link to="/role-select">สมัครเลย</Link></p>
+        <Link to="/" className="login-back"><Icon name="arrow_back" /> กลับหน้าแรก</Link>
+      </form>
+    </main>
   )
 }
