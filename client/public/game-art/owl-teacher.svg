@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -22 270 350">
+  <defs>
+    <radialGradient id="body" cx=".38" cy=".28" r=".8">
+      <stop offset="0" stop-color="#c99264"/><stop offset=".6" stop-color="#a86d43"/><stop offset="1" stop-color="#754526"/>
+    </radialGradient>
+    <radialGradient id="face" cx=".42" cy=".32" r=".75">
+      <stop offset="0" stop-color="#fffaf0"/><stop offset=".7" stop-color="#fdecd2"/><stop offset="1" stop-color="#eecfa6"/>
+    </radialGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a4a2b"/><stop offset="1" stop-color="#512d18"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc55c"/><stop offset="1" stop-color="#e8861c"/>
+    </linearGradient>
+    <radialGradient id="eye" cx=".45" cy=".35" r=".7">
+      <stop offset="0" stop-color="#4a2a1c"/><stop offset="1" stop-color="#170b07"/>
+    </radialGradient>
+  </defs>
+
+  <!-- เท้า -->
+  <g fill="url(#gold)">
+    <ellipse cx="97" cy="309" rx="17" ry="13"/><ellipse cx="117" cy="312" rx="13" ry="12"/>
+    <ellipse cx="173" cy="309" rx="17" ry="13"/><ellipse cx="153" cy="312" rx="13" ry="12"/>
+  </g>
+
+  <!-- ลำตัวและพุง -->
+  <ellipse cx="135" cy="246" rx="70" ry="68" fill="url(#body)"/>
+  <ellipse cx="135" cy="262" rx="47" ry="47" fill="url(#face)"/>
+  <g fill="none" stroke="#d3a675" stroke-width="5" stroke-linecap="round">
+    <path d="M112 246q7 8 14 0M144 246q7 8 14 0M128 264q7 8 14 0M112 282q7 8 14 0M144 282q7 8 14 0"/>
+  </g>
+
+  <!-- ปีก -->
+  <path d="M74 208C44 226 38 268 52 288c22-6 38-30 40-62z" fill="url(#dark)"/>
+  <path d="M196 208c30 18 36 60 22 80-22-6-38-30-40-62z" fill="url(#dark)"/>
+
+  <!-- หัว มีขนตั้งสองข้าง -->
+  <path d="M38 22C66 26 88 40 100 52c22-7 48-7 70 0 12-12 34-26 62-30 2 26-4 48-8 60 14 18 22 40 22 62 0 58-50 88-111 88S24 202 24 144c0-22 8-44 22-62-4-12-10-34-8-60z" fill="url(#body)"/>
+  <path d="M38 22C64 26 84 38 96 53 78 59 62 70 47 83c-4-13-11-35-9-61z" fill="url(#dark)"/>
+  <path d="M232 22c-26 4-46 16-58 31 18 6 34 17 49 30 4-13 11-35 9-61z" fill="url(#dark)"/>
+
+  <!-- หน้า -->
+  <path d="M135 101c18-24 72-22 86 18 14 42-8 88-86 90-78-2-100-48-86-90 14-40 68-42 86-18z" fill="url(#face)"/>
+
+  <!-- ตา -->
+  <circle cx="93" cy="146" r="19" fill="url(#eye)"/><circle cx="177" cy="146" r="19" fill="url(#eye)"/>
+  <g fill="#fff">
+    <circle cx="100" cy="138" r="7"/><circle cx="87" cy="154" r="3"/>
+    <circle cx="184" cy="138" r="7"/><circle cx="171" cy="154" r="3"/>
+  </g>
+
+  <!-- แว่นกลม -->
+  <g fill="#bfe6ff" fill-opacity=".16" stroke="#2f3f73" stroke-width="7">
+    <circle cx="93" cy="146" r="32"/><circle cx="177" cy="146" r="32"/>
+  </g>
+  <g fill="none" stroke="#2f3f73" stroke-width="7" stroke-linecap="round">
+    <path d="M125 142q10-9 20 0M61 141L34 131M209 141l27-10"/>
+  </g>
+  <path d="M72 130q8-11 21-12M156 130q8-11 21-12" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- แก้มและจะงอยปาก -->
+  <ellipse cx="63" cy="184" rx="14" ry="9" fill="#ff9d8a" opacity=".6"/>
+  <ellipse cx="207" cy="184" rx="14" ry="9" fill="#ff9d8a" opacity=".6"/>
+  <path d="M121 170c8-6 20-6 28 0-2 11-8 20-14 24-6-4-12-13-14-24z" fill="url(#gold)"/>
+
+  <!-- หมวกรับปริญญา (ศาสตราจารย์) -->
+  <path d="M91 40c0 26 20 34 44 34s44-8 44-34l-44 14z" fill="#1d2748"/>
+  <path d="M135-12L214 24 135 58 56 24z" fill="#2f3f73"/>
+  <path d="M56 24l79 34 79-34v7l-79 35-79-35z" fill="#1d2748"/>
+  <path d="M135 22q40 2 60 12v38" fill="none" stroke="#f2a32a" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="135" cy="22" rx="9" ry="6" fill="#ffc55c"/>
+  <path d="M187 68h16l4 30q-12 8-24 0z" fill="url(#gold)"/>
+
+  <!-- หนังสือเปิด ถือด้วยปลายปีกสองข้าง -->
+  <path d="M73 240q36-12 62 6 26-18 62-6v56q-36-10-62 8-26-18-62-8z" fill="#c8413b"/>
+  <path d="M80 236q32-8 55 10v50q-23-15-55-10zM190 236q-32-8-55 10v50q23-15 55-10z" fill="#fffaf0"/>
+  <path d="M135 246v50" stroke="#d9c6a5" stroke-width="3"/>
+  <g fill="none" stroke="#a99a80" stroke-width="4" stroke-linecap="round">
+    <path d="M91 250q17-3 32 5M91 263q17-3 32 5M91 276q17-3 32 5M179 250q-17-3-32 5M179 263q-17-3-32 5M179 276q-17-3-32 5"/>
+  </g>
+  <g fill="url(#dark)">
+    <ellipse cx="74" cy="270" rx="15" ry="20" transform="rotate(-20 74 270)"/>
+    <ellipse cx="196" cy="270" rx="15" ry="20" transform="rotate(20 196 270)"/>
+  </g>
+</svg>

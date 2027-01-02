@@ -13,12 +13,12 @@ export default function Welcome() {
   }, [user, navigate])
 
   return (
-    <div className="blooket-landing">
+    <div className="blooket-landing home-page">
       <nav className="blooket-nav">
         <div className="blooket-logo" onClick={() => navigate('/')}>PlayLearn</div>
         <div className="row" style={{ gap: 12 }}>
-          <Button variant="light" onClick={() => navigate('/join')}>Join</Button>
-          <Button variant="light" onClick={() => navigate('/login')}>Log in</Button>
+          <Button variant="light" onClick={() => navigate('/join')}>เข้าร่วมเกม</Button>
+          <Button variant="light" onClick={() => navigate('/login')}>เข้าสู่ระบบ</Button>
         </div>
       </nav>
 
@@ -28,43 +28,43 @@ export default function Welcome() {
             <span className="hero-float hero-float-star" aria-hidden="true"><Icon name="star" /></span>
             <span className="hero-float hero-float-game" aria-hidden="true"><Icon name="sports_esports" /></span>
             <div className="hero-mascot">
-              <img className="hero-owl" src="/owl-mascot.png" alt="PlayLearn owl mascot" />
+              <img className="hero-owl" src="/game-art/owl-teacher.svg" alt="นกฮูกมาสคอตของ PlayLearn" />
             </div>
             <span className="hero-float hero-float-book" aria-hidden="true"><Icon name="menu_book" /></span>
           </div>
           <div className="hero-content">
-            <span className="hero-kicker">PLAY · LEARN · GROW</span>
-            <h1>Fun, free, educational games for everyone!</h1>
+            <span className="hero-kicker">เล่น · เรียนรู้ · เติบโต</span>
+            <h1>เกมการเรียนรู้<br />สนุก ฟรี สำหรับทุกคน!</h1>
             <p className="hero-description">
-              Turn every lesson into a game. Create quizzes, play together, and celebrate every win.
+              เปลี่ยนทุกบทเรียนให้เป็นเกม สร้างแบบทดสอบ เล่นด้วยกัน แล้วฉลองทุกชัยชนะ
             </p>
             <Button variant="cyan" size="lg" onClick={() => navigate('/role-select')}>
-              Sign up
+              สมัครสมาชิก
             </Button>
-            <p className="hero-footer">Play &amp; Learn Together!</p>
+            <p className="hero-footer">เล่นและเรียนรู้ไปด้วยกัน!</p>
           </div>
         </section>
 
-        <section className="landing-features" aria-label="PlayLearn features">
+        <section className="landing-features" aria-label="จุดเด่นของ PlayLearn">
           <article className="landing-feature-card">
             <span className="landing-feature-icon" aria-hidden="true"><Icon name="sports_esports" /></span>
             <div>
-              <h2>Play together</h2>
-              <p>Jump into live games and learn as a team.</p>
+              <h2>เล่นด้วยกัน</h2>
+              <p>เข้าเกมสดแล้วเรียนรู้ไปเป็นทีม</p>
             </div>
           </article>
           <article className="landing-feature-card">
             <span className="landing-feature-icon" aria-hidden="true"><Icon name="menu_book" /></span>
             <div>
-              <h2>Create and discover</h2>
-              <p>Make question sets or explore new topics.</p>
+              <h2>สร้างและค้นพบ</h2>
+              <p>สร้างชุดคำถามหรือลองหัวข้อใหม่ๆ</p>
             </div>
           </article>
           <article className="landing-feature-card">
             <span className="landing-feature-icon" aria-hidden="true"><Icon name="face" /></span>
             <div>
-              <h2>Pick your character</h2>
-              <p>Choose a character and climb the leaderboard.</p>
+              <h2>เลือกตัวละคร</h2>
+              <p>เลือกตัวโปรดแล้วไต่อันดับคะแนน</p>
             </div>
           </article>
         </section>
