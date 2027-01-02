@@ -170,7 +170,7 @@ export async function updateQuestionSetController(
     }
 
     // 3. Get request body
-    const { title, description, is_public } = req.body;
+    const { title, description, is_public } = req.body ?? {};
 
     // 4. Validate input
     if (
